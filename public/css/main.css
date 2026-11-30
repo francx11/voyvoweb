@@ -538,12 +538,11 @@ img { max-width: 100%; display: block; }
 .hero-visual { aspect-ratio: 1; }
 
 /* ── Hero con vídeo ──
-   Dos vídeos según la pantalla, elegidos con <source media> en el HTML:
-   horizontal en pantallas apaisadas (escritorio, tablet tumbada) y vertical
-   en las de pie (móvil, tablet de pie), que así no se amplía de más.
+   Un solo vídeo horizontal en todas las pantallas; en las de pie
+   (móvil, tablet) object-fit: cover deja ver su centro.
    Mientras el vídeo carga (o si no se reproduce: «reducir movimiento»,
    ahorro de datos) se ve su primer fotograma, de fondo del propio <video> y
-   precargado en el <head>. Es lo más grande de la portada, así que es lo
+   precargado en el <head> (en pantallas de pie, el recorte central). Es lo más grande de la portada, así que es lo
    que Google mide como LCP: una imagen de 30–80 KB y no 4–5 MB de vídeo.
    - Escritorio: el vídeo ocupa los dos tercios derechos del cartel y se
      funde con el azul por la izquierda, donde va el titular.
@@ -552,7 +551,7 @@ img { max-width: 100%; display: block; }
 .hero-video {
   position: absolute; inset: 0; z-index: 0;
   width: 100%; height: 100%; object-fit: cover;
-  background: var(--navy) url('/assets/video/horno-poster-vertical.webp') center / cover no-repeat;
+  background: var(--navy) url('/assets/video/horno-poster-recorte.webp') center / cover no-repeat;
   pointer-events: none;
 }
 @media (orientation: landscape) {

@@ -135,9 +135,10 @@
 
   <!-- Typography -->
   <!-- Primer fotograma del vídeo del hero, el que hay que ver antes que nada
-       (es lo más grande de la portada: lo que Google mide como LCP). Uno por
-       forma de pantalla, igual que los vídeos. -->
-  <link rel="preload" href="/assets/video/horno-poster-vertical.webp" as="image" media="(orientation: portrait)" fetchpriority="high">
+       (es lo más grande de la portada: lo que Google mide como LCP). Entero
+       en pantallas apaisadas; en las de pie, solo el recorte central, que es
+       lo que se ve del vídeo y pesa la mitad. -->
+  <link rel="preload" href="/assets/video/horno-poster-recorte.webp" as="image" media="(orientation: portrait)" fetchpriority="high">
   <link rel="preload" href="/assets/video/horno-poster-horizontal.webp" as="image" media="(orientation: landscape)" fetchpriority="high">
   <link rel="preload" href="/assets/fonts/barlow-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/alfa-slab-one-400-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -194,14 +195,12 @@
          fondo. Antes del vídeo se ve su primer fotograma (CSS), así que el
          cartel sale entero a la primera y el vídeo arranca encima sin saltos. -->
     <section class="hero hero--video" aria-label="Presentación">
-      <!-- Vídeo del horno de fondo: horizontal en pantallas apaisadas
-           (escritorio, tablet tumbada) y vertical en las de pie (móvil,
-           tablet de pie). Sin autoplay: ui.js lo reproduce solo mientras se
+      <!-- Vídeo del horno de fondo, el mismo en todas las pantallas (en las
+           de pie se ve el centro). Sin autoplay: ui.js lo reproduce solo mientras se
            ve y nunca con «reducir movimiento»; mientras no se reproduce, se
            ve el primer fotograma. Cómo cambiarlos: docs/marca/video-banda.md. -->
       <video class="hero-video js-ambient-video" muted loop playsinline preload="none" aria-hidden="true">
-        <source src="/assets/video/horno-horizontal.mp4" type="video/mp4" media="(orientation: landscape)">
-        <source src="/assets/video/horno.mp4" type="video/mp4">
+        <source src="/assets/video/horno-horizontal.mp4" type="video/mp4">
       </video>
       <div class="hero-inner">
         <div class="hero-text">
