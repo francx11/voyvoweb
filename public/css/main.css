@@ -576,6 +576,23 @@ img { max-width: 100%; display: block; }
   .hero--video::before { display: none; }
 }
 
+/* ── Rendimiento: solo se maqueta lo que se ve ──
+   Todo lo que va bajo el hero no se maqueta ni se pinta hasta que se acerca a
+   la pantalla. En un móvil medio maquetar la portada entera antes del primer
+   pintado costaba ~0,4 s. «auto» recuerda el alto real una vez visto, así
+   que al volver hacia arriba no salta nada.
+   Al recargar a media página o al llegar con un ancla (/#story), ui.js pone
+   .cv-off en <html>: para recolocar la posición hacen falta los altos reales
+   de todo lo de encima.
+   «Nosotros» (#story) se queda fuera: content-visibility recorta lo que se
+   sale de la sección, y sus fotos inclinadas asoman unos píxeles por abajo
+   con su sombra. */
+main > section:not(.hero):not(#story) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
+}
+.cv-off main > section { content-visibility: visible; }
+
 /* ── Cinta ──
    Banda roja con el texto pasando, como la marquesina de un mostrador. Se
    para con prefers-reduced-motion (bloque general más abajo). */
