@@ -243,3 +243,39 @@ test('píldora de oferta del hero: la escribe el build con la primera oferta', a
   assert.strictEqual(applyHeroDeal(index, { active: true, items: [] }), index);
   assert.throws(() => applyHeroDeal('<main></main>', { active: true, items: [] }), /hero-deal/);
 });
+
+test('banda de ofertas: la escribe el build con el mismo marcado que main.js', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { applyOffers } = await import('../scripts/lib/pages.mjs');
+  const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf-8');
+
+  const con = applyOffers(index, {
+    active: true,
+    intro: 'Solo a domicilio',
+    items: [
+      {
+        title: 'Familiar <b>a</b> 10 €',
+        description: 'Con bebida',
+        image: '/a.webp',
+        imageThumb: '/a-600.webp',
+      },
+      { title: 'Dos medianas' },
+    ],
+  });
+  assert.match(
+    con,
+    /<section class="section section-alt" id="offers" aria-labelledby="offers-title">/
+  );
+  assert.ok(con.includes('id="offers-intro">Solo a domicilio</p>'));
+  assert.ok(
+    con.includes('<h3>Familiar &lt;b&gt;a&lt;/b&gt; <span class="offer-price">10 €</span></h3>')
+  );
+  assert.ok(con.includes('srcset="/a-600.webp 600w, /a.webp 1200w"'));
+  assert.strictEqual((con.match(/<article class="offer reveal">/g) || []).length, 2);
+
+  // Sin ofertas activas no se toca: queda oculta.
+  assert.strictEqual(applyOffers(index, { active: false, items: [{ title: 'x' }] }), index);
+  assert.strictEqual(applyOffers(index, { active: true, items: [] }), index);
+  assert.throws(() => applyOffers('<main></main>', { active: true, items: [] }), /offers/);
+});

@@ -6,7 +6,7 @@ fondo. Hay dos, y el navegador elige uno al cargar según la forma de la pantall
 
 | Fichero | Formato | Se usa en |
 |---|---|---|
-| `public/assets/video/horno-horizontal.mp4` | 832×464, 14,2 s, H.264, sin audio, 2,9 MB | Pantallas apaisadas: escritorio, portátil, tablet tumbada |
+| `public/assets/video/horno-horizontal.mp4` | 1280×720, 14,2 s, H.264, sin audio, 4,5 MB | Pantallas apaisadas: escritorio, portátil, tablet tumbada |
 | `public/assets/video/horno.mp4` | 720×1280, 15,5 s, H.264, sin audio, 4,8 MB | Pantallas de pie: móvil, tablet de pie |
 
 Se suben tal cual salen del móvil, sin recomprimir, para no perder calidad. La tablet de pie usa
@@ -30,7 +30,7 @@ el vertical porque el horizontal habría que ampliarlo más del doble para llena
 
 ## Cómo tienen que ser los vídeos
 
-- Horizontal: 16:9, mejor 1920×1080 (el actual, de 832 px de ancho, se ve algo blando en
+- Horizontal: 16:9, 1280×720 o 1920×1080 (por debajo de 1280 px de ancho se ve blando en
   pantallas grandes). Lo importante, a la derecha o en el centro.
 - Vertical: 9:16, 720×1280 o 1080×1920. Lo importante, en el centro.
 - 8–15 segundos que empalmen bien en bucle. Sin sonido (se reproduce en silencio).

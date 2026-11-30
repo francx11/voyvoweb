@@ -71,6 +71,48 @@ export function applyHeroDeal(html, offers) {
   );
 }
 
+// Banda de ofertas: también va escrita desde el build, con el mismo marcado
+// que pinta loadOffers() en public/js/main.js (si cambia uno, cambia el
+// otro). Antes la sección salía oculta y vacía hasta que main.js la
+// rellenaba, y en tablet empujaba la carta hacia abajo ya con la página a la
+// vista (CLS 0,056). main.js la vuelve a pintar igual con los datos del
+// panel, así que no se mueve nada.
+const OFFERS =
+  /<section class="section section-alt" id="offers" aria-labelledby="offers-title" hidden>([\s\S]*?<p class="section-intro" id="offers-intro">)<\/p>(\s*<div class="offers-grid" id="offers-grid">)<\/div>/;
+
+const offerPhoto = (o) => {
+  const set = o.imageThumb
+    ? ` srcset="${esc(o.imageThumb)} 600w, ${esc(o.image)} 1200w"` +
+      ' sizes="(max-width: 640px) 84px, (max-width: 860px) 50vw, 33vw"'
+    : '';
+  return `<div class="offer-media"><img src="${esc(o.image)}"${set} alt="${esc(o.imageAlt || '')}" width="1200" height="900" loading="lazy" decoding="async"></div>`;
+};
+
+const priceMarked = (title) =>
+  esc(title).replace(/(\d+(?:,\d+)?\s?€)/, '<span class="offer-price">$1</span>');
+
+export function applyOffers(html, offers) {
+  if (!OFFERS.test(html)) throw new Error('index.html: sección #offers no encontrada');
+  const items = (offers && offers.active && Array.isArray(offers.items) && offers.items) || [];
+  if (!items.length) return html;
+  const cards = items
+    .map(
+      (o) =>
+        '<article class="offer reveal">' +
+        (o.image ? offerPhoto(o) : '') +
+        '<div class="offer-body">' +
+        `<h3>${priceMarked(o.title)}</h3>` +
+        (o.description ? `<p>${esc(o.description)}</p>` : '') +
+        '</div></article>'
+    )
+    .join('');
+  return html.replace(
+    OFFERS,
+    (_, head, grid) =>
+      `<section class="section section-alt" id="offers" aria-labelledby="offers-title">${head}${esc(offers.intro || '')}</p>${grid}${cards}</div>`
+  );
+}
+
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"]/g, (c) => escapeMap[c]);
 }
