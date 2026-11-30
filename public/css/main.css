@@ -533,54 +533,17 @@ img { max-width: 100%; display: block; }
 .hero-deal-text { font-family: var(--display); font-size: clamp(1rem, 1.8vw, 1.2rem); }
 .hero .hero-deal-more { font-family: var(--heading); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
 
-/* La pizza manda en la columna derecha y se sale del cartel por la derecha;
-   gira muy despacio, como en el expositor. La mascota y el sello van encima,
-   torcidos, como pegatinas. */
-.hero-visual {
-  position: relative; aspect-ratio: 1;
-  margin-right: clamp(-9rem, -9vw, -2rem);
-}
-.hero-pizza {
-  width: 100%; height: auto;
-  filter: drop-shadow(0 28px 34px rgb(var(--shadow-rgb) / 0.5));
-  animation: hero-spin 120s linear infinite;
-}
-@keyframes hero-spin { to { transform: rotate(360deg); } }
-.hero-logo {
-  position: absolute; left: -4%; top: -2%;
-  width: 34%; height: auto;
-  transform: rotate(-10deg);
-  filter: drop-shadow(0 6px 10px rgb(var(--shadow-rgb) / 0.35));
-}
-/* Sobre azul el rojo de marca no llega a 3:1; el oro da 7,8:1 (ver la tabla
-   de docs/marca/tokens-web.md). El sello lleva fondo azul para leerse
-   también donde pisa la pizza. */
-.hero-stamp {
-  position: absolute; left: 2%; bottom: 4%;
-  color: var(--gold); background: var(--navy);
-  box-shadow: 0 0 0 6px var(--navy);
-}
-/* Anotación a mano: nombre de la pizza y una flecha. */
-.hero-note {
-  position: absolute; right: 16%; top: -1%;
-  display: flex; align-items: flex-start; gap: 0.1rem;
-  font-family: var(--display); font-size: clamp(0.95rem, 1.6vw, 1.2rem);
-  color: var(--gold); transform: rotate(6deg);
-}
-.hero-note svg {
-  width: 3.2rem; height: auto; margin-top: 0.7rem;
-  fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
-}
+/* Hueco del vídeo: la columna derecha en escritorio, una franja abajo en
+   móvil. No lleva nada; solo reserva sitio para que el vídeo se vea limpio. */
+.hero-visual { aspect-ratio: 1; }
 
 /* ── Hero con vídeo ──
-   Dos vídeos según la pantalla, elegidos con <source media> en el HTML:
-   horizontal en pantallas apaisadas (escritorio, tablet tumbada) y vertical
-   en las de pie (móvil, tablet de pie), que así no se amplía de más.
-   El vídeo está siempre en el HTML pero invisible; ui.js añade .hero--video
-   solo cuando de verdad se está reproduciendo. Si nunca se reproduce
-   («reducir movimiento», ahorro de datos), se queda la pizza girando.
-   El cambio no mueve nada de sitio (CLS 0): la pizza y sus pegatinas se
-   ocultan con visibility, así que el hueco conserva su tamaño.
+   Un solo vídeo horizontal en todas las pantallas; en las de pie
+   (móvil, tablet) object-fit: cover deja ver su centro.
+   Mientras el vídeo carga (o si no se reproduce: «reducir movimiento»,
+   ahorro de datos) se ve su primer fotograma, de fondo del propio <video> y
+   precargado en el <head> (en pantallas de pie, el recorte central). Es lo más grande de la portada, así que es lo
+   que Google mide como LCP: una imagen de 30–80 KB y no 4–5 MB de vídeo.
    - Escritorio: el vídeo ocupa los dos tercios derechos del cartel y se
      funde con el azul por la izquierda, donde va el titular.
    - Tablet y móvil: fondo de todo el cartel, con un velo azul arriba para
@@ -588,13 +551,13 @@ img { max-width: 100%; display: block; }
 .hero-video {
   position: absolute; inset: 0; z-index: 0;
   width: 100%; height: 100%; object-fit: cover;
-  opacity: 0; transition: opacity 0.8s ease;
+  background: var(--navy) url('/assets/video/horno-poster-recorte.webp') center / cover no-repeat;
   pointer-events: none;
 }
+@media (orientation: landscape) {
+  .hero-video { background-image: url('/assets/video/horno-poster-horizontal.webp'); }
+}
 .hero > .hero-inner { z-index: 2; }
-.hero--video .hero-video { opacity: 1; }
-.hero--video .hero-visual > * { visibility: hidden; }
-.hero--video .hero-pizza { animation: none; }
 @media (min-width: 861px) {
   .hero-video {
     left: auto; width: 66%;
@@ -2006,7 +1969,7 @@ body.cart-scroll-lock { overflow: hidden; }
   .reveal { opacity: 1; transform: none; transition: none; }
   /* Bucles infinitos: parados del todo. Con la duración mínima de abajo
      girarían a toda velocidad en vez de quedarse quietos. */
-  .hero-pizza, .ticker-track, .footer-map-pin { animation: none !important; }
+  .ticker-track, .footer-map-pin { animation: none !important; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
@@ -2033,8 +1996,8 @@ body.cart-scroll-lock { overflow: hidden; }
 
   .story-grid, .contact-grid, .faq-layout { grid-template-columns: 1fr; }
   .faq-head { position: static; }
-  /* En móvil el cartel apila: titular primero y la pizza debajo, saliéndose
-     por la derecha igual que en escritorio. */
+  /* En móvil el cartel apila: titular primero y debajo el hueco donde el
+     vídeo se ve limpio. */
   .hero-inner { grid-template-columns: 1fr; }
   .hero-visual { width: min(88vw, 460px); justify-self: end; margin-right: -18vw; margin-top: -0.5rem; }
   .story-photos { min-height: clamp(360px, 100vw, 520px); }
@@ -2071,13 +2034,11 @@ body.cart-scroll-lock { overflow: hidden; }
   .hero-actions { gap: 0.6rem; }
   .hero-actions .btn { min-height: 50px; padding: 0.7rem 1rem; font-size: 1rem; }
   .hero-deal { margin-top: 1rem; }
-  /* La pizza asoma por abajo, como saliendo del horno: se ve la mitad. */
+  /* Franja baja de vídeo limpio, para que el cartel no se haga eterno. */
   .hero-visual {
     width: 74vw; justify-self: center;
     margin: 1.4rem 0 -33vw;
   }
-  .hero-stamp, .hero-note { display: none; }
-  .hero-logo { width: 30%; left: -10%; top: 2%; }
 
   /* Cupones uno debajo de otro, enteros (nada cortado por el borde); cada
      uno, horizontal y bajo para que la lista no se haga eterna: foto

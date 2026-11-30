@@ -295,11 +295,4 @@
     });
   });
 
-  // El hero solo cambia a modo vídeo cuando el vídeo se está viendo de verdad.
-  document.querySelectorAll('.js-hero-video').forEach(function (v) {
-    v.addEventListener('playing', function () {
-      var hero = v.closest('.hero');
-      if (hero) hero.classList.add('hero--video');
-    });
-  });
 })();
