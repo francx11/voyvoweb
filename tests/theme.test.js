@@ -183,7 +183,15 @@ test("the active preset's fonts are self-hosted and declared in main.css", () =>
     const html = fs.readFileSync(path.join(ROOT, page), 'utf-8');
     assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(html), `${page}: aún pide a Google Fonts`);
     for (const [, href] of html.matchAll(/<link rel="preload" href="([^"]+)" as="font"/g)) {
+      if (href.includes('${')) continue; // plantilla: preloadFonts, comprobado abajo
       assert.ok(fs.existsSync(path.join(ROOT, 'public', href)), `${page}: preload roto ${href}`);
+    }
+    // Precargas extra por página (shell({ preloadFonts }) en pages.mjs).
+    for (const [, list] of html.matchAll(/preloadFonts: \[([^\]]*)\]/g)) {
+      for (const [, file] of list.matchAll(/'([^']+\.woff2)'/g)) {
+        const href = `/assets/fonts/${file}`;
+        assert.ok(fs.existsSync(path.join(ROOT, 'public', href)), `${page}: preload roto ${href}`);
+      }
     }
   }
 
