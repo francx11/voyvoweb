@@ -18,15 +18,30 @@ el vertical porque el horizontal habría que ampliarlo más del doble para llena
   la izquierda, donde va el titular.
 - **Móvil y tablet (≤ 860 px):** fondo de todo el cartel, con un velo azul arriba para que se lea
   el titular y la parte de abajo limpia.
-- Mientras no se reproduce (carga, «reducir movimiento», ahorro de datos, navegador sin H.264) se
-  ve la pizza girando, como antes. `public/js/ui.js` pone `.hero--video` solo cuando el vídeo ya
-  se está viendo, y el cambio no mueve nada de sitio (CLS 0).
-- Sin autoplay en el HTML: se reproduce solo mientras el hero está a la vista.
+- Sin autoplay en el HTML: `public/js/ui.js` lo reproduce solo mientras el hero está a la vista,
+  y nunca con «reducir movimiento».
+
+## Primer fotograma (póster) y velocidad
+
+Antes de que arranque el vídeo se ve su primer fotograma, como imagen de fondo del propio
+`<video>` (CSS) y precargado en el `<head>` con `fetchpriority="high"`:
+
+| Fichero | Para |
+|---|---|
+| `public/assets/video/horno-poster-vertical.webp` | `horno.mp4` (540×960, ~29 KB) |
+| `public/assets/video/horno-poster-horizontal.webp` | `horno-horizontal.mp4` (1280×720, ~76 KB) |
+
+Es imprescindible: el vídeo es lo más grande de la portada, y Google mide como LCP lo más
+grande. Sin póster, el LCP era el primer fotograma del vídeo (4,7 s en móvil con 4G lento); con
+póster es la imagen, que se pinta con el resto de la página. Cuando el vídeo arranca encima, del
+mismo tamaño, Google no cuenta un LCP nuevo. Quien tenga «reducir movimiento» ve solo el póster.
 
 ## Cómo cambiarlos
 
 1. Sustituye el fichero por el nuevo, con el mismo nombre.
-2. `pnpm check` y PR como cualquier cambio.
+2. Saca su primer fotograma a WebP (calidad ~70) con el nombre del póster que le toca. Si el
+   póster no coincide con el arranque del vídeo, se nota un salto de imagen al empezar.
+3. `pnpm check` y PR como cualquier cambio.
 
 ## Cómo tienen que ser los vídeos
 

@@ -134,6 +134,11 @@
   </script>
 
   <!-- Typography -->
+  <!-- Primer fotograma del vídeo del hero, el que hay que ver antes que nada
+       (es lo más grande de la portada: lo que Google mide como LCP). Uno por
+       forma de pantalla, igual que los vídeos. -->
+  <link rel="preload" href="/assets/video/horno-poster-vertical.webp" as="image" media="(orientation: portrait)" fetchpriority="high">
+  <link rel="preload" href="/assets/video/horno-poster-horizontal.webp" as="image" media="(orientation: landscape)" fetchpriority="high">
   <link rel="preload" href="/assets/fonts/barlow-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/alfa-slab-one-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <!-- La condensada 700 es la del titular del hero: sin precargarla, llegaba
@@ -185,16 +190,16 @@
   <main id="content">
 
     <!-- HERO -->
-    <!-- Hero de cartel: titular grande a la izquierda y una pizza de verdad
-         (foto de la carta, recortada en public/assets/hero-pizza-*.webp para
-         que no dependa del fichero del panel) saliéndose por la derecha. -->
-    <section class="hero" aria-label="Presentación">
+    <!-- Hero de cartel: titular grande a la izquierda y el vídeo del horno de
+         fondo. Antes del vídeo se ve su primer fotograma (CSS), así que el
+         cartel sale entero a la primera y el vídeo arranca encima sin saltos. -->
+    <section class="hero hero--video" aria-label="Presentación">
       <!-- Vídeo del horno de fondo: horizontal en pantallas apaisadas
            (escritorio, tablet tumbada) y vertical en las de pie (móvil,
            tablet de pie). Sin autoplay: ui.js lo reproduce solo mientras se
            ve y nunca con «reducir movimiento»; mientras no se reproduce, se
-           ve la pizza. Cómo cambiarlos: docs/marca/video-banda.md. -->
-      <video class="hero-video js-ambient-video js-hero-video" muted loop playsinline preload="none" aria-hidden="true">
+           ve el primer fotograma. Cómo cambiarlos: docs/marca/video-banda.md. -->
+      <video class="hero-video js-ambient-video" muted loop playsinline preload="none" aria-hidden="true">
         <source src="/assets/video/horno-horizontal.mp4" type="video/mp4" media="(orientation: landscape)">
         <source src="/assets/video/horno.mp4" type="video/mp4">
       </video>
@@ -212,16 +217,9 @@
                primera de data/offers.json y queda oculta si no hay ofertas. -->
           <a href="#offers" class="hero-deal" id="hero-deal" hidden><span class="hero-deal-tag">Oferta</span><span class="hero-deal-text" id="hero-deal-text"></span><span class="hero-deal-more" aria-hidden="true">Ver todas →</span></a>
         </div>
-        <div class="hero-visual">
-          <img src="/assets/hero-pizza-960.webp" srcset="/assets/hero-pizza-560.webp 560w, /assets/hero-pizza-720.webp 720w, /assets/hero-pizza-960.webp 960w" sizes="(max-width: 640px) 74vw, (max-width: 860px) 80vw, 46vw" alt="Pizza Santa Fe recién hecha, con jamón, rúcula y mozzarella" width="960" height="960" class="hero-pizza" fetchpriority="high">
-          <img src="/assets/logo-voyvolando.png" alt="" width="260" height="260" class="hero-logo" aria-hidden="true">
-          <span class="stamp stamp-word hero-stamp" aria-hidden="true">
-            <span class="stamp-top">Pizzería en</span>
-            <span class="stamp-mid">Santa Fe</span>
-            <span class="stamp-bot">Granada</span>
-          </span>
-          <p class="hero-note" aria-hidden="true">la Santa Fe<svg viewBox="0 0 60 40"><path d="M4 6c18 2 34 10 44 26m0 0-11-3m11 3 1-11"/></svg></p>
-        </div>
+        <!-- Hueco a la derecha (escritorio) o abajo (móvil) donde el vídeo se
+             ve limpio, sin texto encima. -->
+        <div class="hero-visual" aria-hidden="true"></div>
       </div>
     </section>
 
