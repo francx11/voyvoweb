@@ -49,7 +49,11 @@
       var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
       var saved = null;
       try { saved = sessionStorage.getItem(scrollKey); } catch (e) { /* modo privado */ }
-      if (nav && (nav.type === 'reload' || nav.type === 'back_forward') && saved !== null) {
+      var restoring = nav && (nav.type === 'reload' || nav.type === 'back_forward') && saved !== null;
+      // Para recolocar hacen falta los altos reales, no los estimados de
+      // content-visibility (ver «Rendimiento» en main.css).
+      if (restoring || location.hash.length > 1) root.classList.add('cv-off');
+      if (restoring) {
         whenSettled(function () { jumpTo(Number(saved) || 0); });
       } else if (location.hash.length > 1) {
         // Ancla (/#offers, /#story…): el navegador saltó antes de pintarse

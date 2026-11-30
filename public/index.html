@@ -146,12 +146,14 @@
        tarde y el titular cambiaba de 3 a 2 líneas al cargar (salto de CLS). -->
   <link rel="preload" href="/assets/fonts/barlow-condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
 
-  <!-- theme.css primero: define los tokens de color que main.css consume. -->
-  <link rel="stylesheet" href="/css/theme.css">
   <!-- Tema elegido a mano (ui.js lo guarda en vv_theme): se aplica aquí, antes
        de pintar, para que no parpadee el del sistema. La CSP del build lo
-       autoriza por su hash (scripts/lib/security-meta.mjs). -->
+       autoriza por su hash (scripts/lib/security-meta.mjs). Va ANTES de las
+       hojas de estilo: un script detrás de un <link rel="stylesheet"> espera a
+       que esa hoja llegue, y frenaba la descarga de main.css (~0,25 s en 4G). -->
   <script>try{var t=localStorage.getItem('vv_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+  <!-- theme.css primero: define los tokens de color que main.css consume. -->
+  <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/main.css">
 </head>
 <body>
