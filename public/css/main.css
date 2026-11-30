@@ -572,41 +572,37 @@ img { max-width: 100%; display: block; }
   fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
 }
 
-/* ── Hero con vídeo (vertical, 9:16) ──
+/* ── Hero con vídeo ──
+   Dos vídeos según la pantalla, elegidos con <source media> en el HTML:
+   horizontal en pantallas apaisadas (escritorio, tablet tumbada) y vertical
+   en las de pie (móvil, tablet de pie), que así no se amplía de más.
    El vídeo está siempre en el HTML pero invisible; ui.js añade .hero--video
    solo cuando de verdad se está reproduciendo. Si nunca se reproduce
    («reducir movimiento», ahorro de datos), se queda la pizza girando.
-   El cambio no mueve nada de sitio (CLS 0): el hueco de la pizza conserva su
-   tamaño en los dos estados.
-   - Escritorio: el vídeo va enmarcado como una foto vertical pegada en el
-     hueco de la pizza, con la mascota y el sello encima como pegatinas.
-   - Móvil: el vídeo es el fondo de todo el cartel, con un velo azul arriba
-     para que se lea el titular; abajo, donde asomaba la pizza, se ve limpio. */
+   El cambio no mueve nada de sitio (CLS 0): la pizza y sus pegatinas se
+   ocultan con visibility, así que el hueco conserva su tamaño.
+   - Escritorio: el vídeo ocupa los dos tercios derechos del cartel y se
+     funde con el azul por la izquierda, donde va el titular.
+   - Tablet y móvil: fondo de todo el cartel, con un velo azul arriba para
+     que se lea el titular; abajo se ve limpio. */
 .hero-video {
-  position: absolute; z-index: 0;
-  top: 50%; left: 50%; height: 100%; width: auto; aspect-ratio: 9 / 16;
-  transform: translate(-50%, -50%) rotate(2.5deg);
-  object-fit: cover;
-  border: 6px solid var(--on-navy); border-radius: var(--radius-lg);
-  box-shadow: 0 28px 40px rgb(var(--shadow-rgb) / 0.45);
-  background: var(--navy);
+  position: absolute; inset: 0; z-index: 0;
+  width: 100%; height: 100%; object-fit: cover;
   opacity: 0; transition: opacity 0.8s ease;
   pointer-events: none;
 }
 .hero > .hero-inner { z-index: 2; }
 .hero--video .hero-video { opacity: 1; }
-.hero--video .hero-pizza { visibility: hidden; animation: none; }
-.hero--video .hero-note { display: none; }
-.hero-logo, .hero-stamp { z-index: 1; }
-@media (max-width: 860px) {
-  /* El vídeo sale del hueco de la pizza y pasa a cubrir todo el cartel:
-     hero-inner y hero-visual dejan de ser su referencia de posición. */
-  .hero--video > .hero-inner, .hero--video .hero-visual { position: static; }
+.hero--video .hero-visual > * { visibility: hidden; }
+.hero--video .hero-pizza { animation: none; }
+@media (min-width: 861px) {
   .hero-video {
-    inset: 0; top: 0; left: 0; width: 100%; height: 100%; aspect-ratio: auto;
-    transform: none; border: 0; border-radius: 0; box-shadow: none;
+    left: auto; width: 66%;
+    mask-image: linear-gradient(90deg, transparent 0%, currentColor 38%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, currentColor 38%);
   }
-  .hero--video .hero-logo, .hero--video .hero-stamp { visibility: hidden; }
+}
+@media (max-width: 860px) {
   .hero--video::after {
     content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
     background: linear-gradient(180deg,
