@@ -220,6 +220,7 @@ export function shell({
   site,
   ordering,
   indexable = true,
+  preloadFonts = [],
 }) {
   const url = `https://${domain}${path}`;
   const robots = indexable ? 'index, follow, max-image-preview:large' : 'noindex';
@@ -254,7 +255,12 @@ ${jsonLd.map(jsonLdBlock).join('\n')}
   <link rel="preload" href="/assets/fonts/barlow-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/alfa-slab-one-400-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/barlow-condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
-
+${preloadFonts
+  .map(
+    (f) => `  <link rel="preload" href="/assets/fonts/${f}" as="font" type="font/woff2" crossorigin>
+`
+  )
+  .join('')}
   <!-- Tema elegido a mano (ui.js lo guarda en vv_theme): se aplica aquí, antes
        de pintar, para que no parpadee el del sistema. La CSP del build lo
        autoriza por su hash (scripts/lib/security-meta.mjs). Va ANTES de las
@@ -490,6 +496,11 @@ ${dishCarousel(carouselItems(items, site))}
   return shell({
     domain,
     path: '/carta/',
+    // Las seminegritas pintan la fila de categorías y los precios por tamaño,
+    // ya en la primera pantalla. Sin precarga llegaban después del primer
+    // pintado y, al cambiar de letra, la fila y los precios se movían
+    // (CLS 0,035 en móvil).
+    preloadFonts: ['barlow-600-latin.woff2', 'barlow-condensed-600-latin.woff2'],
     site,
     ordering,
     title: 'Carta y precios — Pizzería Voy Volando, Santa Fe (Granada)',
