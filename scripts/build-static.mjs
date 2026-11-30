@@ -24,6 +24,7 @@ import {
   justEatVisible,
   applyGallery,
   applyHeroDeal,
+  applyOffers,
   galleryVisible,
   cartaItems,
   menuPhoto,
@@ -118,7 +119,9 @@ async function rewriteHtml() {
   html = html.replace(marker, `<script>window.VV_STATIC = true;</script>\n  ${marker}`);
   html = applyJustEat(html, await readSnapshot('site'));
   html = applyGallery(html, await readSnapshot('site'));
-  html = applyHeroDeal(html, await readSnapshot('offers'));
+  const offers = await readSnapshot('offers');
+  html = applyHeroDeal(html, offers);
+  html = applyOffers(html, offers);
   await fs.writeFile(index, html);
 
   const canonical = html.match(/<link rel="canonical" href="https:\/\/([^/"]+)\//);
