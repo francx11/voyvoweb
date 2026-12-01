@@ -1,0 +1,19 @@
+Web de Voy Volando (código)
+Copyright (c) 2026 Francisco Expósito Carmona. Todos los derechos reservados.
+
+Este software es propietario. Su uso, copia, modificación, distribución o
+explotación requiere licencia escrita del titular. Véase el fichero LICENSE.
+
+VORTEX MASA Y FUEGO, S.L. (pizzería «Voy Volando», Santa Fe, Granada) usa este
+software como cliente, con una licencia de uso gratuita, no exclusiva e
+intransferible concedida por el titular en el Acuerdo entre socios sobre la
+propiedad y el uso del software de 1 de diciembre de 2026. Esa licencia no
+incluye acceso al código fuente ni derecho a copiarlo, modificarlo o cederlo.
+
+Este repositorio es público para poder publicar la web, pero eso no concede
+ninguna licencia: el código se puede ver, no reutilizar.
+
+Los textos, fotografías, la carta, los precios, las ofertas, el logotipo y la
+marca «Voy Volando» y el dominio voyvolandosantafe.com son Contenidos del
+Negocio de VORTEX MASA Y FUEGO, S.L. y no están cubiertos por esta licencia.
+En particular, el contenido de data/ y las imágenes de public/ son de VORTEX.
