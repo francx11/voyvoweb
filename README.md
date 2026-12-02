@@ -125,3 +125,9 @@ Checklist completo con hosting, dominio, backups y monitorización en
 
 - Horarios reales, número de WhatsApp, precios y alérgenos por pizza → se rellenan desde el panel.
 - Fotos de la galería (el proyecto origen no tenía ninguna) → se suben desde el panel.
+
+## Licencia
+
+Copyright (c) 2026 Francisco Expósito Carmona. Todos los derechos reservados.
+Software propietario: el repositorio es público para publicar la web, pero no se concede licencia para copiar, modificar ni reutilizar el código (ver [LICENSE](LICENSE) y [NOTICE](NOTICE)).
+Los textos, fotografías, carta, precios, ofertas, logotipo, la marca «Voy Volando» y el dominio son de VORTEX MASA Y FUEGO, S.L. y no están cubiertos por esta licencia.
