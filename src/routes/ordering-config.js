@@ -1,11 +1,12 @@
 // Ordering configuration: a public read (what the cart needs to render)
 // and the authenticated admin editor for ordering.json.
 const { Router } = require('express');
-const { ORDERING_FILE, ORDER_CANCEL_WINDOW, FEATURES } = require('../config');
+const { ORDERING_FILE, ORDER_WAIT, ORDERS_TEST_MODE, FEATURES } = require('../config');
 const { readJSON, writeJSON } = require('../lib/json-store');
 const requireAuth = require('../middleware/require-auth');
 const { isOpenNow, todayWindows } = require('../services/ordering-schedule');
 const stripeClient = require('../services/stripe-client');
+const tillPresence = require('../services/till-presence');
 
 const router = Router();
 
@@ -151,7 +152,9 @@ router.get('/config', (_req, res) => {
       zoneTerms: (cfg.delivery && cfg.delivery.zoneTerms) || {},
     },
     stripeEnabled: enabled && FEATURES.onlinePayment && stripeClient.isConfigured(),
-    cancelWindowMinutes: Math.round(ORDER_CANCEL_WINDOW / 60000),
+    wait: ORDER_WAIT,
+    tillMissing: enabled && tillPresence.isMissing(),
+    testMode: enabled && ORDERS_TEST_MODE,
   });
 });
 

@@ -21,3 +21,6 @@ mejoras.txt
 mejorasCarta.txt
 nuevaCarta.txt
 data/CodigoQRVoyvo.png
+
+# Servidor de ensayo (pnpm prueba): copia de datos, pedidos inventados y clave
+.prueba/

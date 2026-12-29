@@ -86,11 +86,16 @@ module.exports = {
   // Fake-order control (src/services/order-guard.js)
   BLOCKED_PHONES_FILE: 'blocked-phones.json',
   ORDER_CONFIRM_NEW: process.env.ORDER_CONFIRM_NEW !== 'false', // call first-time customers
-  ORDER_CONFIRM_TTL: 45 * 60 * 1000, // nobody confirmed it: expires, never reaches the kitchen
+  ORDER_CONFIRM_TTL: 20 * 60 * 1000, // nobody accepted it: expires, never reaches the kitchen
+  ORDER_WAIT: { min: 40, max: 45 }, // usual minutes from order to door, shown before ordering
+  // The shop's till reads and answers the orders with this token (routes/tpv.js).
+  ORDERS_TPV_TOKEN: process.env.ORDERS_TPV_TOKEN || '',
+  // Rehearsal server (pnpm prueba): says so on every page, orders are not real.
+  ORDERS_TEST_MODE: process.env.ORDERS_TEST_MODE === 'true',
   ORDER_MAX_ACTIVE_PER_PHONE: Number(process.env.ORDER_MAX_ACTIVE_PER_PHONE) || 2,
   ORDER_REVIEW_TOTAL: 60, // € from which even a known customer gets a call
   ORDER_BLOCK_DAYS: 180,
-  ORDER_CANCEL_WINDOW: 5 * 60 * 1000, // customer self-cancel, no questions asked
+  ORDER_CANCEL_WINDOW: 5 * 60 * 1000, // self-cancel for orders already paid online
   PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL || 'http://localhost:3000',
 
   UPLOAD_IMAGE_MAX_BYTES: 15 * 1024 * 1024,

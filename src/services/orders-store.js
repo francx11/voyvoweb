@@ -30,7 +30,7 @@ const TRANSITIONS = {
 };
 
 // Statuses the admin panel may set by hand (webhook/expiry set the rest).
-// 'confirmed' is only for orders waiting for the phone call (see the route).
+// 'confirmed' means accepting an order that is waiting (order-actions.js).
 const ADMIN_STATUSES = [
   'confirmed',
   'preparing',
@@ -48,7 +48,7 @@ function load() {
   return db && Array.isArray(db.orders) ? db : empty();
 }
 
-// Expire stale unpaid or unconfirmed orders and drop ancient history. Mutates db;
+// Expire stale unpaid or unanswered orders and drop ancient history. Mutates db;
 // returns true when something changed and the file needs rewriting.
 function maintain(db, now = Date.now()) {
   let dirty = false;
@@ -82,8 +82,9 @@ function createOrder({
   maintain(db);
   db.seq += 1;
   const now = new Date().toISOString();
-  let status = reviewReasons.length ? 'to_confirm' : 'confirmed';
-  if (paymentMethod === 'stripe') status = 'pending_payment';
+  // Nothing reaches the kitchen until the shop accepts it (order-actions.js).
+  // reviewReasons say whether to call the customer first.
+  const status = paymentMethod === 'stripe' ? 'pending_payment' : 'to_confirm';
   const order = {
     id: crypto.randomUUID(),
     code: 'VV-' + String(db.seq).padStart(3, '0'),

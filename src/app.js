@@ -2,7 +2,7 @@
 // app without opening a port; src/server.js is the real entry point.
 const path = require('path');
 const express = require('express');
-const { PROD, PUBLIC_DIR, FEATURES, NOINDEX } = require('./config');
+const { PROD, PUBLIC_DIR, FEATURES, NOINDEX, ORDERS_TPV_TOKEN } = require('./config');
 const { initAuth } = require('./services/passwords');
 const { ensureThemeCss } = require('./services/theme-store');
 const securityHeaders = require('./middleware/security-headers');
@@ -64,6 +64,8 @@ function createApp() {
   if (FEATURES.ordering) {
     app.use('/api/places', require('./routes/places')); // address autocomplete, checkout only
     app.use('/api/orders', require('./routes/orders'));
+    // Without a token there is no till: the route does not exist.
+    if (ORDERS_TPV_TOKEN) app.use('/api/tpv', require('./routes/tpv'));
   }
 
   app.use(errorHandler);

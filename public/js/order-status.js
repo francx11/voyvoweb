@@ -14,17 +14,24 @@
   var CART_KEY = 'vv_cart';
   var POLL_MS = 5000;
 
+  // `d` is a delivery order, `p` one to pick up.
   var STATUS_LABELS = {
-    pending_payment: 'Esperando confirmación del pago…',
-    to_confirm: 'Te llamamos para confirmarlo',
-    confirmed: '¡Pedido confirmado!',
-    preparing: 'En preparación',
-    ready: 'Listo para recoger',
-    out_for_delivery: 'En reparto',
-    delivered: 'Entregado',
-    expired: 'No se pudo confirmar',
-    cancelled: 'Cancelado',
+    pending_payment: { d: 'Esperando el pago', p: 'Esperando el pago' },
+    to_confirm: { d: 'Lo estamos mirando', p: 'Lo estamos mirando' },
+    confirmed: { d: '¡Aceptado! En cocina', p: '¡Aceptado! En cocina' },
+    preparing: { d: 'En el horno', p: 'En el horno' },
+    ready: { d: 'Listo para salir', p: 'Listo, ven a por él' },
+    out_for_delivery: { d: 'Va volando a tu casa', p: 'Listo, ven a por él' },
+    delivered: { d: '¡Que aproveche!', p: '¡Que aproveche!' },
+    expired: { d: 'No hemos podido aceptarlo', p: 'No hemos podido aceptarlo' },
+    cancelled: { d: 'Pedido cancelado', p: 'Pedido cancelado' },
   };
+  var STEPS = {
+    d: ['Enviado', 'En cocina', 'En camino', 'Entregado'],
+    p: ['Enviado', 'En cocina', 'Listo', 'Recogido'],
+  };
+  var STEP_OF = { pending_payment: 0, to_confirm: 0, confirmed: 1, preparing: 1, ready: 2, out_for_delivery: 2, delivered: 3 };
+  var PHONE_LINK = '<a href="tel:958442847">958 44 28 47</a>';
   // Statuses reached once payment/confirmation has gone through: the
   // customer's cart is spent and should be emptied (mirrors what cart.js
   // already does immediately for pay-on-receipt orders).
@@ -33,16 +40,8 @@
   var FINAL_STATUSES = ['delivered', 'expired', 'cancelled'];
   var ACTIVE_POLL_MS = 15000;
 
-  function statusClass(status) {
-    if (status === 'pending_payment' || status === 'to_confirm') return 'order-status-pending';
-    if (POST_PAYMENT_STATUSES.indexOf(status) !== -1) {
-      return status === 'delivered' ? 'order-status-done' : 'order-status-active';
-    }
-    return 'order-status-muted'; // expired, cancelled
-  }
-
   function fulfillmentLabel(type) {
-    return type === 'delivery' ? 'A domicilio' : 'Recogida en el local';
+    return type === 'delivery' ? 'A domicilio' : 'Para recoger en C. Cristóbal Colón, 7';
   }
 
   function paymentLabel(order) {
@@ -56,44 +55,19 @@
     return 'Pago con tarjeta sin completar';
   }
 
-  var countdownTimer = null;
-
-  function stopCountdown() {
-    if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
-  }
-
-  function formatCountdown(ms) {
-    var s = Math.max(0, Math.ceil(ms / 1000));
-    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  }
-
   function cancelSectionHtml(order) {
     if (!order.cancellable) return '';
     return '<div class="order-cancel" id="order-cancel-box">' +
-      '<p class="order-cancel-countdown" id="order-cancel-countdown"></p>' +
       '<button type="button" class="btn btn-outline order-cancel-btn" id="order-cancel-btn">Cancelar pedido</button>' +
-      '<p class="cart-error" id="order-cancel-error" hidden></p>' +
+      '<p class="order-cancel-note">Puedes cancelarlo sin coste hasta que lo aceptemos.</p>' +
+      '<p class="cart-error" id="order-cancel-error" role="alert" hidden></p>' +
     '</div>';
   }
 
-  function wireCancel(order, id, token) {
-    stopCountdown();
-    var box = document.getElementById('order-cancel-box');
-    if (!box) return;
-    var countdownEl = document.getElementById('order-cancel-countdown');
+  function wireCancel(id, token) {
     var btn = document.getElementById('order-cancel-btn');
+    if (!btn) return;
     var errEl = document.getElementById('order-cancel-error');
-    var deadline = Date.parse(order.cancelDeadline);
-
-    function tick() {
-      var left = deadline - Date.now();
-      // Se quita sin volver a preguntar: con el reloj del cliente adelantado,
-      // el servidor seguiría diciendo «cancelable» y se preguntaría sin parar.
-      if (left <= 0) { stopCountdown(); box.remove(); return; }
-      countdownEl.textContent = 'Puedes cancelar durante ' + formatCountdown(left) + ' más';
-    }
-    tick();
-    countdownTimer = setInterval(tick, 1000);
 
     btn.addEventListener('click', function () {
       if (!window.confirm('¿Seguro que quieres cancelar este pedido?')) return;
@@ -110,7 +84,6 @@
             btn.disabled = false;
             return;
           }
-          stopCountdown();
           poll(id, token);
         })
         .catch(function () {
@@ -127,46 +100,85 @@
     });
     return '<li class="order-item">' +
       '<div class="order-item-main">' +
-        '<span class="order-item-name">' + item.qty + '× ' + esc(item.name) +
-          (item.sizeLabel ? ' — ' + esc(item.sizeLabel) : '') + '</span>' +
+        '<span class="order-item-name">' + item.qty + ' × ' + esc(item.name) + '</span>' +
         '<span class="order-item-price">' + formatPrice(item.lineTotal) + '</span>' +
       '</div>' +
-      (mods.length ? '<p class="order-item-mods">' + mods.join(', ') + '</p>' : '') +
-      (item.half ? '<p class="order-item-mods">🍕 Mitad: ' + esc(item.half.name) + '</p>' : '') +
-      (item.notes ? '<p class="order-item-notes">«' + esc(item.notes) + '»</p>' : '') +
+      (item.sizeLabel ? '<p class="order-item-mods">' + esc(item.sizeLabel) + '</p>' : '') +
+      (mods.length ? '<p class="order-item-mods">+ ' + mods.join(', ') + '</p>' : '') +
+      (item.half ? '<p class="order-item-mods">La otra mitad, ' + esc(item.half.name) + '</p>' : '') +
+      (item.notes ? '<p class="order-item-mods">«' + esc(item.notes) + '»</p>' : '') +
     '</li>';
   }
 
+  function hour(iso) {
+    return new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  // The one thing the customer comes to look at: when. Before the shop accepts
+  // it there is no time to promise, only what happens next.
+  function timeHtml(order) {
+    if (!order.readyAt || ['confirmed', 'preparing', 'ready', 'out_for_delivery'].indexOf(order.status) === -1) return '';
+    return '<p class="order-time">' + (order.fulfillmentType === 'delivery' ? 'Llega sobre las' : 'Listo sobre las') +
+      '<strong>' + hour(order.readyAt) + '</strong>' +
+      (order.delayed ? 'Vamos con algo de retraso, perdona la espera.' : '') + '</p>';
+  }
+
+  function helpHtml(order) {
+    var text = '';
+    if (order.status === 'to_confirm') {
+      text = order.willCall
+        ? 'Te llamamos enseguida para confirmarlo: ten el teléfono a mano. Si tienes prisa, ' + PHONE_LINK + '.'
+        : 'En un momento te decimos a qué hora lo tienes. No cierres esta página.';
+    } else if (order.status === 'expired') {
+      text = 'No hemos preparado nada y no tienes que pagar. Si aún lo quieres, llámanos al ' + PHONE_LINK + '.';
+    } else if (order.status === 'cancelled') {
+      text = (order.cancelReason ? esc(order.cancelReason) + '. ' : '') + 'No tienes que pagar nada. ¿Dudas? ' + PHONE_LINK + '.';
+    } else if (order.status !== 'delivered') {
+      text = '¿Algún cambio? Llámanos al ' + PHONE_LINK + '.';
+    }
+    return text ? '<p class="order-help">' + text + '</p>' : '';
+  }
+
+  function stepsHtml(order, kind) {
+    var at = STEP_OF[order.status];
+    if (at === undefined) return '';
+    return '<ol class="order-steps">' + STEPS[kind].map(function (label, i) {
+      return '<li' + (i <= at ? ' class="is-done"' : '') + (i === at ? ' aria-current="step"' : '') + '>' + label + '</li>';
+    }).join('') + '</ol>';
+  }
+
+  var lastHtml = '';
   function renderOrder(order, id, token) {
-    stopCountdown();
-    var box = document.getElementById('order-box');
-    box.innerHTML =
-      '<p class="order-code">' + esc(order.code) + '</p>' +
-      '<p class="order-status-line ' + statusClass(order.status) + '">' +
-        esc(STATUS_LABELS[order.status] || order.status) +
-      '</p>' +
-      (order.status === 'to_confirm'
-        ? '<p class="order-meta">Ten el teléfono a mano: en cuanto hablemos contigo, empezamos a prepararlo. ' +
-          'Si tienes prisa, llámanos al <a href="tel:958442847">958 44 28 47</a>.</p>'
-        : '') +
-      (order.status === 'expired'
-        ? '<p class="order-meta">No hemos preparado nada y no tienes que pagar. ' +
-          'Si aún lo quieres, llámanos al <a href="tel:958442847">958 44 28 47</a>.</p>'
-        : '') +
-      (order.cancelReason
-        ? '<p class="order-meta">Motivo: ' + esc(order.cancelReason) + '</p>'
-        : '') +
-      '<p class="order-meta">' + esc(fulfillmentLabel(order.fulfillmentType)) + ' · ' +
-        esc(paymentLabel(order)) +
-      '</p>' +
-      '<ul class="order-items">' + order.items.map(itemLineHtml).join('') + '</ul>' +
-      '<div class="cart-total-row order-total-row"><span>Total</span><span>' + formatPrice(order.total) + '</span></div>' +
-      cancelSectionHtml(order);
+    var kind = order.fulfillmentType === 'delivery' ? 'd' : 'p';
+    var label = (STATUS_LABELS[order.status] || {})[kind] || order.status;
+    var html =
+      '<div class="order-ticket">' +
+        '<div class="order-poster section-navy" role="status">' +
+          '<p class="order-code">Pedido ' + esc(order.code) + '</p>' +
+          '<h1 class="order-status-line" id="order-title">' + esc(label) + '</h1>' +
+          timeHtml(order) + helpHtml(order) +
+        '</div>' +
+        '<div class="airmail-rule" aria-hidden="true"></div>' +
+        stepsHtml(order, kind) +
+        '<div class="order-body">' +
+          '<ul class="order-items">' + order.items.map(itemLineHtml).join('') + '</ul>' +
+          '<dl class="cart-sums">' +
+            (order.deliveryFee ? '<div><dt>Envío</dt><dd>' + formatPrice(order.deliveryFee) + '</dd></div>' : '') +
+            '<div class="cart-sums-total"><dt>Total</dt><dd>' + formatPrice(order.total) + '</dd></div></dl>' +
+          '<p class="order-meta">' + esc(fulfillmentLabel(order.fulfillmentType)) + ' · ' + esc(paymentLabel(order)) + '</p>' +
+          cancelSectionHtml(order) +
+        '</div>' +
+      '</div>';
+    // Same answer as last time: leave the page alone (focus, screen readers).
+    if (html === lastHtml) return;
+    lastHtml = html;
+    document.getElementById('order-box').innerHTML = html;
+    document.title = label + ' — Voy Volando';
 
     if (POST_PAYMENT_STATUSES.indexOf(order.status) !== -1) {
       try { localStorage.removeItem(CART_KEY); } catch (e) { /* storage blocked */ }
     }
-    wireCancel(order, id, token);
+    wireCancel(id, token);
   }
 
   function renderNotFound() {
@@ -198,9 +210,14 @@
         clearTimeout(pollTimer);
         if (FINAL_STATUSES.indexOf(order.status) !== -1) return;
         pollTimer = setTimeout(function () { poll(id, token); },
-          order.status === 'pending_payment' ? POLL_MS : ACTIVE_POLL_MS);
+          ['pending_payment', 'to_confirm'].indexOf(order.status) !== -1 ? POLL_MS : ACTIVE_POLL_MS);
       })
-      .catch(renderError);
+      .catch(function () {
+        // A hiccup while following an order must not wipe it off the screen.
+        if (!lastHtml) renderError();
+        clearTimeout(pollTimer);
+        pollTimer = setTimeout(function () { poll(id, token); }, ACTIVE_POLL_MS);
+      });
   }
 
   var ids = params();

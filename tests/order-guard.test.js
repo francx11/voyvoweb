@@ -113,6 +113,7 @@ test('a first order waits for the call and its reasons stay private', async () =
   );
   assert.equal(pub.json.status, 'to_confirm');
   assert.equal(pub.json.cancellable, true);
+  assert.equal(pub.json.willCall, true);
   assert.equal('reviewReasons' in pub.json, false);
   assert.deepEqual(stored(json.orderId).reviewReasons, ['Primer pedido con este teléfono']);
 
@@ -120,13 +121,15 @@ test('a first order waits for the call and its reasons stay private', async () =
   assert.equal((await setStatus(json.orderId, 'confirmed')).json.status, 'confirmed');
 });
 
-test('known phone and address go straight in; a new address gets a call', async () => {
+test('known phone and address need no call; a new address does', async () => {
   const first = await place();
   await setStatus(first.json.orderId, 'confirmed');
   await setStatus(first.json.orderId, 'delivered');
 
   const same = await place({ phone: '+34612345670', address: 'calle real 5' });
-  assert.equal(stored(same.json.orderId).status, 'confirmed');
+  assert.equal(stored(same.json.orderId).status, 'to_confirm'); // still accepted by hand
+  assert.equal(stored(same.json.orderId).reviewReasons, undefined);
+  await setStatus(same.json.orderId, 'confirmed');
   await setStatus(same.json.orderId, 'delivered');
 
   const moved = await place({ address: 'Calle Nueva, 9' });
@@ -172,7 +175,7 @@ test('fake order: cancelled, phone refused, number not stored, reversible', asyn
 test('an order nobody confirms expires instead of reaching the kitchen', async () => {
   const { json } = await place();
   const db = JSON.parse(fs.readFileSync(file('orders.json'), 'utf8'));
-  db.orders[0].createdAt = new Date(Date.now() - 46 * 60 * 1000).toISOString();
+  db.orders[0].createdAt = new Date(Date.now() - 21 * 60 * 1000).toISOString();
   fs.writeFileSync(file('orders.json'), JSON.stringify(db));
   const pub = await api(
     'GET',

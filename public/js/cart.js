@@ -129,22 +129,44 @@
   }
 
   /* ── DOM skeleton (injected once; index.html only carries the <script>) ─ */
+  // Same strokes as the header icons (scripts/lib/layout.mjs).
+  var ICONS = {
+    close: '<path d="M5 5l14 14M19 5L5 19"/>',
+    bag: '<path d="M5 8h14l-1 13H6L5 8z"/><path d="M9 10V6a3 3 0 016 0v4"/>',
+    cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M5.5 9.5v5M18.5 9.5v5"/>',
+    card: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M9 6h6v4H9zM9.5 14h.01M12 14h.01M14.5 14h.01M9.5 17.5h.01M12 17.5h.01M14.5 17.5h.01"/>',
+  };
+  function icon(name) {
+    return '<svg class="cart-icon" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
+  }
+
+  // Bar at the bottom, only once there is something in the order: how many,
+  // how much and where to go next.
   var FAB_HTML =
-    '<button type="button" id="vv-cart-fab" class="cart-fab" hidden aria-label="Ver carrito">' +
-      '<span class="cart-fab-icon" aria-hidden="true">🛒</span>' +
-      '<span class="cart-fab-badge" id="vv-cart-badge">0</span>' +
+    '<button type="button" id="vv-cart-fab" class="cart-bar" hidden>' +
+      '<span class="cart-bar-count" id="vv-cart-badge">0</span>' +
+      '<span class="cart-bar-label">Ver tu pedido</span>' +
+      '<span class="cart-bar-total" id="vv-cart-bar-total"></span>' +
     '</button>';
 
   var DRAWER_HTML =
     '<div class="cart-drawer-overlay" id="vv-cart-overlay">' +
       '<aside class="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="vv-cart-title">' +
         '<div class="cart-drawer-header">' +
-          '<h2 id="vv-cart-title">Tu pedido</h2>' +
-          '<button type="button" class="modal-close" id="vv-cart-close" aria-label="Cerrar carrito">&times;</button>' +
+          '<img src="/assets/logo-voyvolando.png" alt="" width="52" height="52" class="brand-logo">' +
+          '<span class="brand-name">Voy Volando</span>' +
+          '<button type="button" class="icon-btn" id="vv-cart-close" aria-label="Volver a la carta">' + icon('close') + '</button>' +
         '</div>' +
         '<div class="cart-drawer-body">' +
-          '<div id="vv-cart-lines"></div>' +
-          '<div id="vv-cart-checkout-wrap"></div>' +
+          '<div class="cart-poster section-navy">' +
+            '<h2 class="cart-poster-title" id="vv-cart-title">Tu pedido <span>sale volando.</span></h2>' +
+            '<div id="vv-cart-mode"></div>' +
+          '</div>' +
+          '<div class="airmail-rule" aria-hidden="true"></div>' +
+          '<div class="cart-sheet">' +
+            '<div id="vv-cart-lines"></div>' +
+            '<div id="vv-cart-checkout-wrap"></div>' +
+          '</div>' +
         '</div>' +
         '<div class="cart-drawer-footer" id="vv-cart-footer" hidden></div>' +
       '</aside>' +
@@ -152,20 +174,19 @@
 
   var ITEM_MODAL_HTML =
     '<div class="modal-overlay" id="vv-item-overlay">' +
-      '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="vv-item-title">' +
+      '<div class="modal cart-item-modal" role="dialog" aria-modal="true" aria-labelledby="vv-item-title">' +
         '<div class="modal-header">' +
           '<h2 class="modal-title" id="vv-item-title"></h2>' +
-          '<button type="button" class="modal-close" id="vv-item-close" aria-label="Cerrar">&times;</button>' +
+          '<button type="button" class="icon-btn" id="vv-item-close" aria-label="Cerrar">' + icon('close') + '</button>' +
         '</div>' +
         '<div class="modal-body" id="vv-item-body"></div>' +
         '<div class="modal-footer">' +
-          '<span class="cart-modal-price" id="vv-item-price"></span>' +
-          '<button type="button" class="btn btn-primary" id="vv-item-add">Añadir</button>' +
+          '<button type="button" class="btn btn-primary" id="vv-item-add">Añadir · <span id="vv-item-price"></span></button>' +
         '</div>' +
       '</div>' +
     '</div>';
 
-  var fabEl, badgeEl, cartOverlayEl, linesEl, checkoutWrapEl, footerEl;
+  var fabEl, badgeEl, cartOverlayEl, modeEl, linesEl, checkoutWrapEl, footerEl;
   var itemOverlayEl, itemTitleEl, itemBodyEl, itemPriceEl;
 
   function initDom() {
@@ -174,6 +195,7 @@
     fabEl = $('#vv-cart-fab');
     badgeEl = $('#vv-cart-badge');
     cartOverlayEl = $('#vv-cart-overlay');
+    modeEl = $('#vv-cart-mode');
     linesEl = $('#vv-cart-lines');
     checkoutWrapEl = $('#vv-cart-checkout-wrap');
     footerEl = $('#vv-cart-footer');
@@ -209,8 +231,10 @@
   function updateBadge() {
     var count = cart.reduce(function (sum, l) { return sum + l.qty; }, 0);
     badgeEl.textContent = String(count);
-    badgeEl.hidden = count === 0;
-    fabEl.hidden = false;
+    $('#vv-cart-bar-total').textContent = formatPrice(cartSubtotal());
+    fabEl.setAttribute('aria-label', 'Ver tu pedido, ' + count + (count === 1 ? ' producto' : ' productos'));
+    fabEl.hidden = count === 0;
+    document.body.classList.toggle('has-cart', count > 0);
   }
 
   /* ── Drawer ──────────────────────────────────────────────────────────── */
@@ -233,6 +257,7 @@
     renderLines();
     if (!cart.length) {
       checkoutWrapEl.innerHTML = '';
+      modeEl.innerHTML = '';
       footerEl.innerHTML = '';
       footerEl.hidden = true;
       checkoutBuilt = false;
@@ -244,15 +269,18 @@
 
   function renderLines() {
     if (!cart.length) {
-      linesEl.innerHTML = '<p class="cart-empty">Tu carrito está vacío.</p>';
+      linesEl.innerHTML = '<p class="cart-empty">Aún no has elegido nada. Vuelve a la carta y toca «Pedir» en lo que te apetezca.</p>';
       return;
     }
     var fulfillmentType = getSelectedFulfillmentType();
-    linesEl.innerHTML =
+    linesEl.innerHTML = stepTitleHtml(1, 'Qué te llevas') +
       '<ul class="cart-lines">' +
         cart.map(function (line, idx) { return renderLineHtml(line, idx, fulfillmentType); }).join('') +
-      '</ul>' +
-      '<div class="cart-subtotal-row"><span>Subtotal</span><span>' + formatPrice(cartSubtotal()) + '</span></div>';
+      '</ul>';
+  }
+
+  function stepTitleHtml(n, title) {
+    return '<h3 class="cart-step"><span class="cart-step-num" aria-hidden="true">' + n + '</span>' + title + '</h3>';
   }
 
   function renderLineHtml(line, idx, fulfillmentType) {
@@ -262,26 +290,29 @@
     var mods = resolveModifiers(item, line.modifierIds);
     var blocked = lineBlocked(line, fulfillmentType);
     var blockedLabel = lineBlockedLabel(line, fulfillmentType);
+    var img = item.imageThumb || item.image;
     return '<li class="cart-line' + (blocked ? ' cart-line-blocked' : '') + '">' +
-      '<div class="cart-line-main">' +
-        '<span class="cart-line-name">' + esc(item.name) + (size ? ' — ' + esc(size.label) : '') + '</span>' +
-        '<span class="cart-line-price">' + formatPrice(lineTotal(line)) + '</span>' +
+      '<div class="cart-line-text">' +
+        '<p class="cart-line-name">' + esc(item.name) + '</p>' +
+        (size ? '<p class="cart-line-mods">' + esc(size.label) + '</p>' : '') +
+        (line.halfItemId && getItem(line.halfItemId)
+          ? '<p class="cart-line-mods">La otra mitad, ' + esc(getItem(line.halfItemId).name) + '</p>'
+          : '') +
+        mods.filter(function (m) { return !(m.id === 'mitad' && line.halfItemId); }).map(function (m) {
+          return '<p class="cart-line-mods">+ ' + esc(m.label) + '</p>';
+        }).join('') +
+        (line.notes ? '<p class="cart-line-mods">«' + esc(line.notes) + '»</p>' : '') +
+        (blockedLabel ? '<p class="cart-line-warning">' + esc(blockedLabel) + '</p>' : '') +
       '</div>' +
-      (mods.length
-        ? '<p class="cart-line-mods">' + mods.map(function (m) { return esc(m.label); }).join(', ') + '</p>'
-        : '') +
-      (line.halfItemId && getItem(line.halfItemId)
-        ? '<p class="cart-line-mods">🍕 Mitad: ' + esc(getItem(line.halfItemId).name) + '</p>'
-        : '') +
-      (line.notes ? '<p class="cart-line-notes">«' + esc(line.notes) + '»</p>' : '') +
-      (blockedLabel ? '<p class="cart-line-warning">' + esc(blockedLabel) + '</p>' : '') +
+      (img ? '<img class="cart-line-photo" src="' + esc(img) + '" alt="" width="72" height="72" loading="lazy">' : '') +
       '<div class="cart-line-actions">' +
         '<div class="cart-qty">' +
-          '<button type="button" class="cart-qty-btn" data-action="dec" data-idx="' + idx + '" aria-label="Quitar una unidad">–</button>' +
+          '<button type="button" class="cart-qty-btn" data-action="dec" data-idx="' + idx + '" aria-label="' +
+            (line.qty === 1 ? 'Quitar ' + esc(item.name) : 'Una unidad menos') + '">–</button>' +
           '<span class="cart-qty-val">' + line.qty + '</span>' +
-          '<button type="button" class="cart-qty-btn" data-action="inc" data-idx="' + idx + '" aria-label="Añadir una unidad">+</button>' +
+          '<button type="button" class="cart-qty-btn" data-action="inc" data-idx="' + idx + '" aria-label="Una unidad más">+</button>' +
         '</div>' +
-        '<button type="button" class="cart-line-remove" data-action="remove" data-idx="' + idx + '">Quitar</button>' +
+        '<span class="cart-line-price">' + formatPrice(lineTotal(line)) + '</span>' +
       '</div>' +
     '</li>';
   }
@@ -293,8 +324,7 @@
     var line = cart[idx];
     if (!line) return;
     var action = btn.getAttribute('data-action');
-    if (action === 'remove') cart.splice(idx, 1);
-    else if (action === 'inc') line.qty = Math.min(20, line.qty + 1);
+    if (action === 'inc') line.qty = Math.min(20, line.qty + 1);
     else if (action === 'dec') { line.qty -= 1; if (line.qty <= 0) cart.splice(idx, 1); }
     saveCart();
     updateBadge();
@@ -309,10 +339,22 @@
       (windows ? ' Hoy abrimos: ' + esc(windows) + '.' : '') + '</p>';
   }
 
-  function choiceHtml(name, value, title, hint, checked) {
-    return '<label class="cart-choice"><input type="radio" name="' + name + '" value="' + value + '"' +
-      (checked ? ' checked' : '') + '><span class="cart-choice-text"><strong>' + title + '</strong>' +
-      '<span class="cart-choice-hint" id="vv-hint-' + name + '-' + value + '">' + hint + '</span></span></label>';
+  function choiceHtml(value, title, hint, checked) {
+    return '<label class="cart-choice"><input type="radio" name="payment" value="' + value + '"' +
+      (checked ? ' checked' : '') + '>' + icon(value === 'cash' ? 'cash' : 'card') +
+      '<span class="cart-choice-text"><strong>' + title + '</strong>' +
+      '<span class="cart-choice-hint" id="vv-hint-payment-' + value + '">' + hint + '</span></span></label>';
+  }
+
+  // The same switch as the home poster, and it starts where that one was left.
+  function modeHtml() {
+    var homeChoice = document.getElementById('modo-recoger');
+    var pickup = !!(homeChoice && homeChoice.checked);
+    return '<fieldset class="cart-mode"><legend class="visually-hidden">¿A domicilio o para recoger?</legend>' +
+      '<div class="cart-mode-tabs">' +
+        '<label><input type="radio" name="fulfillment" value="delivery"' + (pickup ? '' : ' checked') + '><span>A domicilio</span></label>' +
+        '<label><input type="radio" name="fulfillment" value="pickup"' + (pickup ? ' checked' : '') + '><span>Para recoger</span></label>' +
+      '</div><p class="cart-mode-note" id="vv-c-mode-note"></p></fieldset>';
   }
 
   function fieldHtml(id, label, control) {
@@ -320,18 +362,14 @@
       '<p class="cart-field-error" id="' + id + '-error" hidden></p></div>';
   }
 
-  // Order of the form = order of the customer's decisions: how, where, who,
-  // how they pay. Payment is always at the door (or the counter); the card
-  // option on the website only shows if the server has it switched on.
+  // Order of the form = order of the customer's decisions: where, who, how they
+  // pay. Payment is always at the door (or the counter); the card option on the
+  // website only shows if the server has it switched on.
   function checkoutFormHtml() {
     var zones = (orderingConfig.delivery && orderingConfig.delivery.zones) || [];
-    var fee = Number((orderingConfig.delivery || {}).fee || 0);
     return '<form class="cart-checkout" id="vv-checkout-form" novalidate>' +
       (orderingConfig.open === false ? closedBannerHtml() : '') +
-      '<fieldset class="cart-fulfillment"><legend>¿Cómo lo quieres?</legend><div class="cart-choices">' +
-        choiceHtml('fulfillment', 'delivery', 'A domicilio', fee ? 'Envío ' + formatPrice(fee) : 'Envío gratis', true) +
-        choiceHtml('fulfillment', 'pickup', 'Lo recojo', 'En el local, sin envío', false) +
-      '</div></fieldset>' +
+      '<section class="cart-section"><div id="vv-c-where"></div>' +
       '<div class="cart-delivery-fields" id="vv-c-delivery-fields">' +
         fieldHtml('vv-c-zone', 'Pueblo',
           '<select id="vv-c-zone" name="zone" autocomplete="off">' +
@@ -345,22 +383,24 @@
           '</div>') +
         fieldHtml('vv-c-door', 'Piso y puerta (opcional)',
           '<input type="text" id="vv-c-door" name="door" autocomplete="off" maxlength="40" placeholder="Ej.: 2.º B">') +
-        '<p class="cart-delivery-note" id="vv-c-delivery-note"></p>' +
       '</div>' +
       fieldHtml('vv-c-name', 'Nombre',
         '<input type="text" id="vv-c-name" name="name" autocomplete="name" autocapitalize="words" maxlength="80">') +
       fieldHtml('vv-c-phone', 'Teléfono',
         '<input type="tel" id="vv-c-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20">' +
-        '<p class="cart-delivery-note">Si es tu primer pedido por la web, te llamaremos para confirmarlo.</p>') +
-      '<fieldset class="cart-payment"><legend>¿Cómo vas a pagar?</legend><div class="cart-choices">' +
-        choiceHtml('payment', 'cash', 'Efectivo', '', true) +
-        choiceHtml('payment', 'card', 'Tarjeta', '', false) +
-        (orderingConfig.stripeEnabled ? choiceHtml('payment', 'stripe', 'Pagar ahora', 'Con tarjeta, en la web', false) : '') +
+        '<p class="cart-field-note">Si es tu primer pedido, te llamaremos para confirmarlo.</p>') +
+      fieldHtml('vv-c-notes', 'Notas (opcional)',
+        '<textarea id="vv-c-notes" name="notes" maxlength="300" rows="2" placeholder="Ej.: el telefonillo no funciona"></textarea>') +
+      '</section>' +
+      '<section class="cart-section">' + stepTitleHtml(3, 'Cómo pagas') +
+      '<fieldset class="cart-payment"><legend class="visually-hidden">¿Cómo vas a pagar?</legend><div class="cart-choices">' +
+        choiceHtml('cash', 'Efectivo', '', true) +
+        choiceHtml('card', 'Tarjeta', '', false) +
+        (orderingConfig.stripeEnabled ? choiceHtml('stripe', 'Pagar ahora', 'Con tarjeta, en la web', false) : '') +
       '</div></fieldset>' +
       '<div class="field" id="vv-c-cash-wrap"><label for="vv-c-cash">¿Necesitas cambio?</label>' +
         '<select id="vv-c-cash" name="cashWith"></select></div>' +
-      fieldHtml('vv-c-notes', 'Notas (opcional)',
-        '<textarea id="vv-c-notes" name="notes" maxlength="300" rows="2" placeholder="Ej.: el telefonillo no funciona"></textarea>') +
+      '</section>' +
       // Trap for form-filling programs: out of sight and out of the tab order.
       '<div class="cart-trap" aria-hidden="true"><label for="vv-c-website">No rellenar</label>' +
         '<input type="text" id="vv-c-website" name="vv_website" tabindex="-1" autocomplete="off"></div>' +
@@ -368,15 +408,14 @@
   }
 
   function checkoutFooterHtml() {
-    var cancelMin = orderingConfig.cancelWindowMinutes || 5;
-    return '<div class="cart-total-row"><span>Total</span><span id="vv-c-total">' + formatPrice(cartSubtotal()) + '</span></div>' +
+    return '<dl class="cart-sums" id="vv-c-sums"></dl>' +
       '<p class="cart-why" id="vv-c-why" role="status" hidden></p>' +
       '<p class="cart-error" id="vv-c-error" role="alert" hidden></p>' +
-      '<button type="submit" form="vv-checkout-form" class="btn btn-primary cart-submit" id="vv-c-submit">Hacer pedido</button>' +
-      '<p class="cart-cancel-notice">Pagas al recibirlo. Puedes cancelarlo gratis durante ' + cancelMin + ' minutos.</p>';
+      '<button type="submit" form="vv-checkout-form" class="btn btn-primary cart-submit" id="vv-c-submit">Hacer pedido</button>';
   }
 
   function buildCheckout() {
+    modeEl.innerHTML = modeHtml();
     checkoutWrapEl.innerHTML = checkoutFormHtml();
     footerEl.innerHTML = checkoutFooterHtml();
     footerEl.hidden = false;
@@ -392,6 +431,13 @@
   function onFulfillmentChange() {
     var type = getSelectedFulfillmentType();
     $('#vv-c-delivery-fields').hidden = type !== 'delivery';
+    $('#vv-c-where').innerHTML = stepTitleHtml(2, type === 'delivery' ? 'Dónde te lo llevamos' : 'Quién lo recoge');
+    var wait = orderingConfig.wait;
+    var fee = Number((orderingConfig.delivery || {}).fee || 0);
+    $('#vv-c-mode-note').innerHTML = (wait ? '<strong>' + wait.min + '-' + wait.max + ' min</strong> ' : '') +
+      (type === 'delivery'
+        ? (fee ? 'Envío ' + formatPrice(fee) : 'Envío gratis') + ' · Pagas en la puerta'
+        : 'C. Cristóbal Colón, 7 · Pagas al recogerlo');
     $('#vv-hint-payment-cash').textContent = type === 'delivery' ? 'Al repartidor, en la puerta' : 'Al recogerlo';
     $('#vv-hint-payment-card').textContent = type === 'delivery' ? 'El repartidor lleva datáfono' : 'En el local, al recogerlo';
     renderLines(); // re-highlight lines blocked for the newly chosen type
@@ -507,19 +553,12 @@
     var fee = type === 'delivery' ? Number(delivery.fee || 0) : 0;
     var total = round2(subtotal + fee);
 
-    var totalEl = $('#vv-c-total');
-    if (totalEl) totalEl.textContent = formatPrice(total);
+    $('#vv-c-sums').innerHTML = (fee
+      ? '<div><dt>Productos</dt><dd>' + formatPrice(subtotal) + '</dd></div><div><dt>Envío</dt><dd>' + formatPrice(fee) + '</dd></div>'
+      : '') + '<div class="cart-sums-total"><dt>Total</dt><dd>' + formatPrice(total) + '</dd></div>';
     updateCashOptions(total);
 
-    var missing = 0;
-    var noteEl = $('#vv-c-delivery-note');
-    if (type === 'delivery' && noteEl) {
-      missing = round2(Number(delivery.minimum || 0) - subtotal);
-      var parts = [];
-      if (delivery.minimum) parts.push('Pedido mínimo ' + formatPrice(delivery.minimum));
-      noteEl.textContent = parts.join(' · ');
-    }
-
+    var missing = type === 'delivery' ? round2(Number(delivery.minimum || 0) - subtotal) : 0;
     var hasBlockedLine = cart.some(function (line) { return lineBlocked(line, type); });
     var belowMinimum = type === 'delivery' && missing > 0;
     var closed = orderingConfig.open === false;
@@ -527,11 +566,12 @@
     // A grey button always says why, right above it.
     var why = '';
     if (closed) why = 'Ahora mismo estamos cerrados';
+    else if (orderingConfig.tillMissing) why = 'Ahora mismo no podemos recibir pedidos por la web: llámanos al 958 44 28 47';
     else if (hasBlockedLine) why = 'Hay algo en tu pedido que no se puede pedir así: míralo arriba';
     else if (belowMinimum && cart.length) why = 'Te faltan ' + formatPrice(missing) + ' para el mínimo a domicilio (' + formatPrice(delivery.minimum) + ')';
     var whyEl = $('#vv-c-why');
     if (whyEl) { whyEl.textContent = why; whyEl.hidden = !why; }
-    if (submitBtn) submitBtn.disabled = closed || hasBlockedLine || belowMinimum || cart.length === 0 || submitting;
+    if (submitBtn) submitBtn.disabled = closed || orderingConfig.tillMissing || hasBlockedLine || belowMinimum || cart.length === 0 || submitting;
   }
 
   function onSubmitOrder(e) {
@@ -676,6 +716,7 @@
 
   function itemModalBodyHtml(item, sizes) {
     var html = '';
+    if (item.image) html += '<img class="cart-modal-photo" src="' + esc(item.image) + '" alt="" width="960" height="720">';
     if (item.description) html += '<p class="cart-modal-desc">' + esc(item.description) + '</p>';
     if (sizes && sizes.length) {
       html += '<fieldset class="cart-modal-sizes"><legend>Tamaño</legend>' +
@@ -683,7 +724,7 @@
           var suffix = s.fulfillment === 'pickup' ? ' (solo recoger)' :
             s.fulfillment === 'delivery' ? ' (solo domicilio)' : '';
           return '<label class="cart-radio"><input type="radio" name="vv-size" value="' + esc(s.id) + '"' +
-            (i === 0 ? ' checked' : '') + '> ' + esc(s.label) + esc(suffix) + ' — ' + formatPrice(s.price) + '</label>';
+            (i === 0 ? ' checked' : '') + '><span>' + esc(s.label) + esc(suffix) + '</span><b>' + formatPrice(s.price) + '</b></label>';
         }).join('') +
       '</fieldset>';
     }
@@ -693,10 +734,10 @@
         '<legend>' + esc(g.group.label) + (g.group.required ? ' *' : '') + '</legend>' +
         g.group.options.map(function (o, i) {
           var checked = single && i === 0 ? ' checked' : '';
-          var priceLabel = o.price ? ' (+' + formatPrice(o.price) + ')' : '';
+          var priceLabel = o.price ? '<b>+' + formatPrice(o.price) + '</b>' : '';
           return '<label class="cart-radio"><input type="' + (single ? 'radio' : 'checkbox') + '" ' +
-            'name="vv-mod-' + esc(g.gid) + '" value="' + esc(o.id) + '"' + checked + '> ' +
-            esc(o.label) + priceLabel + '</label>';
+            'name="vv-mod-' + esc(g.gid) + '" value="' + esc(o.id) + '"' + checked + '><span>' +
+            esc(o.label) + '</span>' + priceLabel + '</label>';
         }).join('') +
       '</fieldset>';
     });
@@ -815,7 +856,7 @@
     saveCart();
     updateBadge();
     closeItemModal();
-    openDrawer();
+    fabEl.focus({ preventScroll: true });
   }
 
   /* ── Init ─────────────────────────────────────────────────────────────
@@ -828,6 +869,9 @@
     orderingConfig = VV.orderingConfig || null;
     if (!orderingConfig || orderingConfig.enabled === false) return;
     sanitizeCartAgainstMenu();
+    if (orderingConfig.testMode && !$('.test-mode')) {
+      document.body.insertAdjacentHTML('afterbegin', '<p class="test-mode">Web de prueba: los pedidos no son reales</p>');
+    }
     updateBadge();
   }
 

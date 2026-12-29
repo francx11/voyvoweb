@@ -1,9 +1,9 @@
 // Fake-order control for orders paid at the door. Nothing is charged up front,
-// so a prank order costs the kitchen real food. Three outcomes:
-//   - refused:   the phone was reported as fake, or already has too many open orders
-//   - to_confirm: staff must call before the kitchen starts (first order, new
-//                 address, large amount…)
-//   - confirmed: a phone and address we have already delivered to
+// so a prank order costs the kitchen real food. The shop accepts every order by
+// hand; this decides what it is told. Three outcomes:
+//   - refused: the phone was reported as fake, or already has too many open orders
+//   - reasons to call before accepting (first order, new address, large amount…)
+//   - no reasons: a phone and address we have already delivered to
 // It never tells the customer which signal fired: they only see "we'll call you".
 const crypto = require('crypto');
 const {

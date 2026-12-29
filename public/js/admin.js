@@ -1188,8 +1188,8 @@
   // ═════════════════════════════════════════════════════════════════════════
   const ORDER_STATUS_LABELS = {
     pending_payment: 'Pago pendiente',
-    to_confirm: 'Por confirmar: llamar',
-    confirmed: 'Confirmado',
+    to_confirm: 'Por aceptar',
+    confirmed: 'Aceptado',
     preparing: 'En preparación',
     ready: 'Listo',
     out_for_delivery: 'En reparto',
@@ -1202,8 +1202,8 @@
   const ORDER_ACTIVE_STATUSES = ['to_confirm', 'confirmed', 'preparing', 'ready', 'out_for_delivery'];
   const ORDER_TRANSITIONS = {
     to_confirm: [
-      ['confirmed', 'He llamado: confirmar'],
-      ['cancelled', 'Cancelar'],
+      ['confirmed', 'Aceptar'],
+      ['cancelled', 'Rechazar'],
     ],
     confirmed: [
       ['preparing', 'En preparación'],
@@ -1311,10 +1311,10 @@
       ? `<button class="btn btn-danger btn-sm" data-action="report-fake" data-id="${o.id}">Pedido falso</button>`
       : '';
     const callHtml =
-      o.status === 'to_confirm'
+      o.status === 'to_confirm' && (o.reviewReasons || []).length
         ? `<div class="order-call">
             <a class="btn btn-ghost" href="tel:${esc(o.customer.phone)}">Llamar al ${esc(o.customer.phone)}</a>
-            <span>No lo prepares hasta hablar con el cliente. ${esc((o.reviewReasons || []).join(' · '))}</span>
+            <span>Llama antes de aceptarlo: ${esc(o.reviewReasons.join(' · '))}</span>
           </div>`
         : '';
 
@@ -1398,7 +1398,7 @@
 
   async function setOrderStatus(id, status) {
     const labels = {
-      confirmed: 'confirmado',
+      confirmed: 'aceptado',
       preparing: 'en preparación',
       ready: 'listo',
       out_for_delivery: 'en reparto',
@@ -1407,11 +1407,16 @@
     };
     let reason;
     if (status === 'cancelled') {
-      reason = prompt('¿Cancelar este pedido? Motivo (opcional, se lo enviamos al cliente):');
+      reason = prompt('¿Cancelar este pedido? Motivo (opcional, lo verá el cliente):');
       if (reason === null) return;
     }
+    let minutes;
+    if (status === 'confirmed') {
+      minutes = prompt('¿En cuántos minutos lo tendrá? El cliente verá la hora.', '45');
+      if (minutes === null) return;
+    }
     try {
-      await api('PUT', `/api/orders/${id}/status`, { status, reason });
+      await api('PUT', `/api/orders/${id}/status`, { status, reason, minutes });
       toast(`Pedido marcado como ${labels[status] || status} ✓`);
       refreshOrdersList();
     } catch (err) {

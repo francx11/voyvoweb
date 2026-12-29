@@ -10,69 +10,22 @@ const orders = require('../services/orders-store');
 const guard = require('../services/order-guard');
 const orderLimiter = require('../services/order-limiter');
 const stripeClient = require('../services/stripe-client');
-const mailer = require('../services/mailer');
+const actions = require('../services/order-actions');
+const tillPresence = require('../services/till-presence');
 
 const router = Router();
 
-const bad = (status, message) => {
-  const err = new Error(message);
-  err.status = status;
-  err.expose = true; // customer-readable by construction
-  return err;
-};
+const { bad } = actions;
 
-const CANCELLABLE_STATUSES = ['pending_payment', 'to_confirm', 'confirmed'];
-
+// Until the shop accepts it nobody has cooked anything: the customer can always
+// back out. Orders paid online keep a short window after paying.
 function isCancellable(order) {
+  if (order.status === 'to_confirm') return true;
   return (
-    CANCELLABLE_STATUSES.includes(order.status) &&
+    order.payment.method === 'stripe' &&
+    ['pending_payment', 'confirmed'].includes(order.status) &&
     Date.now() - Date.parse(order.createdAt) <= ORDER_CANCEL_WINDOW
   );
-}
-
-// Shared by the customer and admin cancel routes. Refunds (or expires the
-// Checkout session) BEFORE any order mutation happens — network-before-mutate,
-// same rule as everywhere else in this file. Throws 502 when the money cannot
-// be accounted for, so the order is left untouched rather than "cancelled"
-// with a charge still standing.
-async function refundOrExpire(order) {
-  if (order.payment.method !== 'stripe') return false;
-  let intent = order.payment.status === 'paid' ? order.payment.stripePaymentIntentId : null;
-  if (!intent) {
-    if (!order.payment.stripeSessionId) return false;
-    intent = await closeSession(order.payment.stripeSessionId);
-    if (!intent) return false;
-  }
-  try {
-    await stripeClient.refundPayment(intent);
-    return true;
-  } catch (e) {
-    console.error('Stripe refund failed:', e.message);
-    throw bad(502, 'No se pudo procesar el reembolso');
-  }
-}
-
-// Makes a Checkout link unpayable. Stripe refuses to expire a session that was
-// just paid (our webhook may not have arrived yet): in that case returns the
-// payment to refund. Returns null when nothing was charged.
-async function closeSession(sessionId) {
-  try {
-    await stripeClient.expireCheckoutSession(sessionId);
-    return null;
-  } catch {
-    /* already paid, already expired, or Stripe unreachable: ask which */
-  }
-  let session;
-  try {
-    session = await stripeClient.retrieveSession(sessionId);
-  } catch (e) {
-    console.error('Stripe session check failed:', e.message);
-  }
-  if (session && session.payment_status === 'paid' && session.payment_intent) {
-    return session.payment_intent;
-  }
-  if (session && session.status === 'expired') return null;
-  throw bad(502, 'No se pudo comprobar el pago, inténtalo de nuevo');
 }
 
 function sanitizeCustomer(body, zones) {
@@ -124,6 +77,9 @@ function cashWithOf(body, total) {
 function refuse(kind) {
   const phone = (readJSON('config.json', {}).site || {}).phone;
   const call = phone ? `Llámanos al ${phone}` : 'Llámanos por teléfono';
+  if (kind === 'no_till') {
+    return bad(503, `Ahora mismo no podemos recibir pedidos por la web. ${call} y te atendemos`);
+  }
   if (kind === 'too_many') return bad(409, `Ya tienes pedidos en marcha. ${call} para añadir algo`);
   return bad(403, `No podemos aceptar este pedido por la web. ${call} y te atendemos`);
 }
@@ -140,6 +96,8 @@ router.post('/', async (req, res, next) => {
     if (!isOpenNow(ordering)) {
       throw bad(422, 'Ahora mismo estamos cerrados. Consulta el horario de pedidos');
     }
+
+    if (tillPresence.isMissing()) throw refuse('no_till');
 
     const paymentMethod = req.body.paymentMethod === 'stripe' ? 'stripe' : 'on_receipt';
     if (paymentMethod === 'stripe' && !(FEATURES.onlinePayment && stripeClient.isConfigured())) {
@@ -226,20 +184,19 @@ router.delete('/blocked/:key', requireAuth, (req, res, next) => {
   res.json({ ok: true });
 });
 
-// Admin: the order was a prank or nobody opened the door. Cancels it without
-// emailing anyone and refuses further web orders from that phone.
+// Admin: the order was a prank or nobody opened the door.
 router.post('/:id/fake', requireAuth, (req, res, next) => {
   try {
-    const existing = orders.getOrder(req.params.id);
-    if (!existing) throw bad(404, 'Pedido no encontrado');
-    if (existing.payment.method !== 'on_receipt') {
-      throw bad(409, 'Este pedido se pagó por la web: cancélalo para devolver el dinero');
-    }
-    const order = orders.applyTransition(existing.id, 'cancelled', (o) => {
-      o.fake = true;
-    });
-    guard.blockPhone(existing.customer.phone, existing.code);
-    res.json(order);
+    res.json(actions.reportFake(req.params.id));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Admin: tell the customer it will take longer.
+router.post('/:id/delay', requireAuth, (req, res, next) => {
+  try {
+    res.json(actions.delay(req.params.id, (req.body || {}).minutes));
   } catch (err) {
     next(err);
   }
@@ -280,11 +237,15 @@ router.get('/:id/status', async (req, res, next) => {
       payAtDoor: order.payment.payAtDoor,
       cashWith: order.payment.cashWith,
       total: order.total,
+      deliveryFee: order.deliveryFee,
       fulfillmentType: order.fulfillment.type,
       items: order.items,
       createdAt: order.createdAt,
       cancellable: isCancellable(order),
-      cancelDeadline: new Date(Date.parse(order.createdAt) + ORDER_CANCEL_WINDOW).toISOString(),
+      ...(order.status === 'to_confirm'
+        ? { willCall: Boolean((order.reviewReasons || []).length) }
+        : { cancelDeadline: new Date(Date.parse(order.createdAt) + ORDER_CANCEL_WINDOW) }),
+      ...(order.readyAt ? { readyAt: order.readyAt, delayed: Boolean(order.delayed) } : {}),
       ...(order.cancelReason ? { cancelReason: order.cancelReason } : {}),
     });
   } catch (err) {
@@ -292,7 +253,7 @@ router.get('/:id/status', async (req, res, next) => {
   }
 });
 
-// Public: customer self-cancel within the no-questions-asked window.
+// Public: customer self-cancel (see isCancellable).
 router.post('/:id/cancel', async (req, res, next) => {
   try {
     const order = orders.getOrder(req.params.id);
@@ -300,60 +261,26 @@ router.post('/:id/cancel', async (req, res, next) => {
     if (!isCancellable(order)) {
       throw bad(409, 'Ya no se puede cancelar este pedido, llámanos si necesitas ayuda');
     }
-
-    const refunded = await refundOrExpire(order);
-    const updated = orders.applyTransition(order.id, 'cancelled', (o) => {
-      if (refunded) o.payment.status = 'refunded';
-    });
-    mailer
-      .sendCancellationEmail(updated, { refunded })
-      .catch((e) => console.error('Cancellation email failed:', e.message));
+    const updated = await actions.cancel(order.id);
     res.json({ status: updated.status, paymentStatus: updated.payment.status });
   } catch (err) {
     next(err);
   }
 });
 
-// Admin: validated state change (409 on an illegal transition). Cancelling a
+// Admin: validated state change (409 on an illegal transition). Confirming
+// means accepting it, with the `minutes` the customer will wait. Cancelling a
 // paid order refunds it and emails the customer; `reason` (e.g. "sin stock")
-// is optional but stored and included in that email.
+// is optional but stored and shown to them.
 router.put('/:id/status', requireAuth, async (req, res, next) => {
   try {
-    const status = String(req.body.status || '');
+    const { status, reason, minutes } = req.body;
     if (!orders.ADMIN_STATUSES.includes(status)) throw bad(400, 'Estado no válido');
-    const reason = String(req.body.reason || '')
-      .trim()
-      .slice(0, 200);
-
-    // Confirming by hand means "I called them": an unpaid card order can
-    // only be confirmed by Stripe.
-    if (status === 'confirmed') {
-      const existing = orders.getOrder(req.params.id);
-      if (existing && !['to_confirm', 'confirmed'].includes(existing.status)) {
-        throw bad(409, 'Este pedido no está pendiente de confirmar');
-      }
-    }
-
-    let refunded = false;
-    let wasAlreadyCancelled = false;
-    if (status === 'cancelled') {
-      const existing = orders.getOrder(req.params.id);
-      if (!existing) throw bad(404, 'Pedido no encontrado');
-      wasAlreadyCancelled = existing.status === 'cancelled';
-      if (!wasAlreadyCancelled) refunded = await refundOrExpire(existing);
-    }
-
-    const order = orders.applyTransition(req.params.id, status, (o) => {
-      if (refunded) o.payment.status = 'refunded';
-      if (status === 'cancelled' && reason) o.cancelReason = reason;
-    });
+    let order;
+    if (status === 'confirmed') order = actions.accept(req.params.id, minutes);
+    else if (status === 'cancelled') order = await actions.cancel(req.params.id, reason);
+    else order = orders.applyTransition(req.params.id, status);
     if (!order) throw bad(404, 'Pedido no encontrado');
-
-    if (status === 'cancelled' && !wasAlreadyCancelled) {
-      mailer
-        .sendCancellationEmail(order, { refunded, reason })
-        .catch((e) => console.error('Cancellation email failed:', e.message));
-    }
     res.json(order);
   } catch (err) {
     next(err);
