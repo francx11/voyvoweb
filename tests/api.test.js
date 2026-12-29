@@ -530,6 +530,39 @@ test('preview returns css and contrast without writing anything', async () => {
   assert.equal(before, after, 'preview no debe tocar el disco');
 });
 
+// La foto tarda en procesarse: lo que el panel guarde mientras tanto no se pierde.
+test('a photo upload does not undo a save made while it was processing', async () => {
+  const sharp = require('sharp');
+  const { json: item } = await api('POST', '/api/menu', { name: 'Antes', price: 9 });
+  const png = await sharp({
+    create: { width: 1800, height: 1800, channels: 3, background: '#a22' },
+  })
+    .png()
+    .toBuffer();
+  const form = new FormData();
+  form.append('image', new Blob([png], { type: 'image/png' }), 'foto.png');
+  const upload = fetch(`${base}/api/menu/${item.id}/image`, {
+    method: 'POST',
+    headers: { Cookie: cookie },
+    body: form,
+  });
+  const names = [];
+  for (let n = 0; n < 15; n++) {
+    names.push(`Nombre ${n}`);
+    await api('PUT', `/api/menu/${item.id}`, { name: `Nombre ${n}` });
+  }
+  assert.equal((await upload).status, 200);
+  const { json: menu } = await api('GET', '/api/menu');
+  const saved = menu.find((p) => p.id === item.id);
+  assert.equal(saved.name, names.at(-1));
+  assert.ok(saved.image, 'la foto también se guarda');
+});
+
+test('login with a non-string password is a 400, not a 500', async () => {
+  const r = await api('POST', '/api/login', { password: { a: 1 } });
+  assert.equal(r.status, 400);
+});
+
 test('logout invalidates the session', async () => {
   await api('POST', '/api/logout');
   cookie = cookie.replace(/=.*/, '=deadbeef');

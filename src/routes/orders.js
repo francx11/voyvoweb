@@ -31,27 +31,47 @@ function isCancellable(order) {
 
 // Shared by the customer and admin cancel routes. Refunds (or expires the
 // Checkout session) BEFORE any order mutation happens — network-before-mutate,
-// same rule as everywhere else in this file. Throws 502 on a failed refund
-// so the order is left untouched rather than "cancelled" with money still owed.
+// same rule as everywhere else in this file. Throws 502 when the money cannot
+// be accounted for, so the order is left untouched rather than "cancelled"
+// with a charge still standing.
 async function refundOrExpire(order) {
   if (order.payment.method !== 'stripe') return false;
-  if (order.payment.status === 'paid' && order.payment.stripePaymentIntentId) {
-    try {
-      await stripeClient.refundPayment(order.payment.stripePaymentIntentId);
-      return true;
-    } catch (e) {
-      console.error('Stripe refund failed:', e.message);
-      throw bad(502, 'No se pudo procesar el reembolso');
-    }
+  let intent = order.payment.status === 'paid' ? order.payment.stripePaymentIntentId : null;
+  if (!intent) {
+    if (!order.payment.stripeSessionId) return false;
+    intent = await closeSession(order.payment.stripeSessionId);
+    if (!intent) return false;
   }
-  if (order.payment.stripeSessionId) {
-    try {
-      await stripeClient.expireCheckoutSession(order.payment.stripeSessionId);
-    } catch {
-      /* best-effort: link may already be paid/expired */
-    }
+  try {
+    await stripeClient.refundPayment(intent);
+    return true;
+  } catch (e) {
+    console.error('Stripe refund failed:', e.message);
+    throw bad(502, 'No se pudo procesar el reembolso');
   }
-  return false;
+}
+
+// Makes a Checkout link unpayable. Stripe refuses to expire a session that was
+// just paid (our webhook may not have arrived yet): in that case returns the
+// payment to refund. Returns null when nothing was charged.
+async function closeSession(sessionId) {
+  try {
+    await stripeClient.expireCheckoutSession(sessionId);
+    return null;
+  } catch {
+    /* already paid, already expired, or Stripe unreachable: ask which */
+  }
+  let session;
+  try {
+    session = await stripeClient.retrieveSession(sessionId);
+  } catch (e) {
+    console.error('Stripe session check failed:', e.message);
+  }
+  if (session && session.payment_status === 'paid' && session.payment_intent) {
+    return session.payment_intent;
+  }
+  if (session && session.status === 'expired') return null;
+  throw bad(502, 'No se pudo comprobar el pago, inténtalo de nuevo');
 }
 
 function sanitizeCustomer(body, zones) {

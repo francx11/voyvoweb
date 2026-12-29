@@ -41,6 +41,13 @@
     return type === 'delivery' ? 'A domicilio' : 'Recogida en el local';
   }
 
+  function paymentLabel(order) {
+    if (order.paymentMethod !== 'stripe') return 'Pago al recibir';
+    if (order.paymentStatus === 'paid') return 'Pagado con tarjeta';
+    if (order.paymentStatus === 'refunded') return 'Pago devuelto a tu tarjeta';
+    return 'Pago con tarjeta sin completar';
+  }
+
   var countdownTimer = null;
 
   function stopCountdown() {
@@ -72,7 +79,9 @@
 
     function tick() {
       var left = deadline - Date.now();
-      if (left <= 0) { stopCountdown(); poll(id, token); return; }
+      // Se quita sin volver a preguntar: con el reloj del cliente adelantado,
+      // el servidor seguiría diciendo «cancelable» y se preguntaría sin parar.
+      if (left <= 0) { stopCountdown(); box.remove(); return; }
       countdownEl.textContent = 'Puedes cancelar durante ' + formatCountdown(left) + ' más';
     }
     tick();
@@ -132,7 +141,7 @@
         ? '<p class="order-meta">Motivo: ' + esc(order.cancelReason) + '</p>'
         : '') +
       '<p class="order-meta">' + esc(fulfillmentLabel(order.fulfillmentType)) + ' · ' +
-        (order.paymentMethod === 'stripe' ? 'Pagado con tarjeta' : 'Pago al recibir') +
+        esc(paymentLabel(order)) +
       '</p>' +
       '<ul class="order-items">' + order.items.map(itemLineHtml).join('') + '</ul>' +
       '<div class="cart-total-row order-total-row"><span>Total</span><span>' + formatPrice(order.total) + '</span></div>' +

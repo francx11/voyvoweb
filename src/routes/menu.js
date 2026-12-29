@@ -140,11 +140,18 @@ router.post('/pdf', requireAuth, pdfUpload.single('menu'), (req, res) => {
 // The old photo is removed so replacements never orphan a file on disk.
 router.post('/:id/image', requireAuth, imageUpload.single('image'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Imagen requerida' });
-  const menu = readJSON(MENU_FILE, []);
-  const idx = menu.findIndex((p) => p.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: 'No encontrada' });
+  const exists = readJSON(MENU_FILE, []).some((p) => p.id === req.params.id);
+  if (!exists) return res.status(404).json({ error: 'No encontrada' });
   try {
     const name = await saveWebp(req.file.buffer, MENU_IMG_DIR);
+    // Read after the await: writing back a menu loaded before it would undo
+    // whatever the panel saved while the photo was being processed.
+    const menu = readJSON(MENU_FILE, []);
+    const idx = menu.findIndex((p) => p.id === req.params.id);
+    if (idx === -1) {
+      removeImage(MENU_IMG_DIR, name);
+      return res.status(404).json({ error: 'No encontrada' });
+    }
     removeImage(MENU_IMG_DIR, menu[idx].image);
     dropPhotoExtras(menu[idx]);
     menu[idx].image = `/assets/menu/${name}`;

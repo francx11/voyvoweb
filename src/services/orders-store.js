@@ -7,7 +7,8 @@ const { ORDERS_FILE, ORDER_PENDING_TTL, ORDER_RETENTION_DAYS } = require('../con
 const { readJSON, writeJSON } = require('../lib/json-store');
 const { madridParts } = require('./ordering-schedule');
 
-const EMPTY = { seq: 0, orders: [] };
+// A fresh object every time: createOrder mutates what load() returns.
+const empty = () => ({ seq: 0, orders: [] });
 
 // status → statuses it may move to. Forward jumps are allowed on purpose so
 // staff can go confirmed→ready without clicking through every step.
@@ -26,8 +27,8 @@ const TRANSITIONS = {
 const ADMIN_STATUSES = ['preparing', 'ready', 'out_for_delivery', 'delivered', 'cancelled'];
 
 function load() {
-  const db = readJSON(ORDERS_FILE, EMPTY);
-  return db && Array.isArray(db.orders) ? db : { ...EMPTY };
+  const db = readJSON(ORDERS_FILE, null);
+  return db && Array.isArray(db.orders) ? db : empty();
 }
 
 // Expire stale unpaid Stripe orders and drop ancient history. Mutates db;
