@@ -368,6 +368,14 @@
         "especial": 1
       },
       "coversHalf": true
+    },
+    {
+      "id": "oferta-churrillos",
+      "label": "Churrillos a 2 € con una familiar",
+      "itemId": "postre-churrillos-de-pizza-10u",
+      "withSize": "fam",
+      "price": 2,
+      "delivery": true
     }
   ],
   "delivery": {

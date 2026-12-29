@@ -147,6 +147,7 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
     lineTotal: toEuros(lineCents),
     _cents: lineCents,
     _offer: {
+      itemId: item.id,
       tierId: (item.pricing || {}).tierId,
       sizeId,
       qty,
@@ -175,14 +176,11 @@ function priceOrder(rawItems, fulfillmentType) {
   });
 
   const subtotalCents = items.reduce((sum, li) => sum + li._cents, 0);
-  // The offers are only for orders the customer picks up.
-  const discounts =
-    fulfillmentType === 'pickup'
-      ? offerDiscounts(
-          items.map((li) => li._offer),
-          resolveOffers(ordering.offers, menu)
-        )
-      : [];
+  const discounts = offerDiscounts(
+    items.map((li) => li._offer),
+    resolveOffers(ordering.offers, menu),
+    fulfillmentType
+  );
   const discountCents = discounts.reduce((sum, d) => sum + d.cents, 0);
   const delivery = ordering.delivery || {};
   let feeCents = 0;

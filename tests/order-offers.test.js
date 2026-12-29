@@ -61,8 +61,24 @@ test('three small ones for 18 €, with one special at most', () => {
   assert.equal(total([line(classic, 'peq', { qty: 3 }), line(classic, 'fam')]), 28);
 });
 
+test('churrillos cost 2 € with each large pizza, also delivered', () => {
+  const churrillos = (qty) => ({ itemId: 'postre-churrillos-de-pizza-10u', qty });
+  assert.equal(total([churrillos(1)]), 2.9);
+  assert.equal(total([line(classic, 'med'), churrillos(1)]), 12.6);
+  assert.equal(total([line(classic, 'fam'), churrillos(1)]), 12);
+  assert.equal(total([churrillos(1), line(gourmet, 'fam')]), 15.7);
+  assert.equal(total([line(classic, 'fam', { qty: 2 }), churrillos(3)]), 26.9);
+  assert.equal(total([line(classic, 'fam'), churrillos(1)], 'delivery'), 15.7);
+});
+
+test('the offers page and the order agree on the churrillos', () => {
+  const published = JSON.parse(fs.readFileSync(real('offers.json'), 'utf8')).items;
+  const { price } = offers.find((o) => o.itemId === 'postre-churrillos-de-pizza-10u');
+  assert.match(published.find((o) => o.id === 'churrillos-2').title, new RegExp(`a ${price} €`));
+});
+
 test('an offer switched off in the menu stops applying', () => {
   const off = menu.map((p) => (p.id === offers[0].id ? { ...p, active: false } : p));
-  assert.equal(resolveOffers(offers, menu).length, 3);
-  assert.equal(resolveOffers(offers, off).length, 2);
+  assert.equal(resolveOffers(offers, menu).length, 4);
+  assert.equal(resolveOffers(offers, off).length, 3);
 });

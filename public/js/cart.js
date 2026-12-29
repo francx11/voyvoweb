@@ -84,19 +84,18 @@
   function cartSubtotal() {
     return round2(cart.reduce(function (sum, line) { return sum + lineTotal(line); }, 0));
   }
-  // Same rules as the server (order-offers.js): only for pickup.
+  // Same rules as the server (order-offers.js).
   function cartDiscounts(fulfillmentType) {
-    if (fulfillmentType !== 'pickup') return [];
     var cents = function (n) { return Math.round(Number(n) * 100); };
     var lines = cart.map(function (line) {
       var item = getItem(line.itemId) || {};
       var half = resolveModifiers(item, line.modifierIds).filter(function (m) { return m.id === 'mitad'; })[0];
       return {
-        tierId: (item.pricing || {}).tierId, sizeId: line.sizeId, qty: line.qty,
+        itemId: line.itemId, tierId: (item.pricing || {}).tierId, sizeId: line.sizeId, qty: line.qty,
         unitCents: cents(lineUnitPrice(item, line.sizeId)), halfCents: half ? cents(half.price) : 0,
       };
     });
-    return VV.offerDiscounts(lines, orderingConfig.offers);
+    return VV.offerDiscounts(lines, orderingConfig.offers, fulfillmentType);
   }
   function cartDiscountTotal(fulfillmentType) {
     return cartDiscounts(fulfillmentType).reduce(function (sum, d) { return sum + d.cents; }, 0) / 100;
@@ -601,7 +600,8 @@
     var fee = type === 'delivery' ? Number(delivery.fee || 0) : 0;
     var discounts = cartDiscounts(type);
     var total = round2(subtotal - cartDiscountTotal(type) + fee);
-    var savedByPickup = type === 'delivery' ? cartDiscountTotal('pickup') : 0;
+    var pickupTotal = round2(subtotal - cartDiscountTotal('pickup'));
+    var offerAtShop = type === 'delivery' && cartDiscountTotal('pickup') > cartDiscountTotal(type);
 
     var row = function (label, value, cls) {
       return '<div' + (cls ? ' class="' + cls + '"' : '') + '><dt>' + label + '</dt><dd>' + value + '</dd></div>';
@@ -612,7 +612,7 @@
       }).join('') +
       (fee ? row('Envío', formatPrice(fee)) : '') +
       row('Total <small>IVA incluido</small>', formatPrice(total), 'cart-sums-total') +
-      (savedByPickup ? row('Si lo recoges tú', formatPrice(round2(subtotal - savedByPickup)), 'cart-sums-offer') : '');
+      (offerAtShop ? row('Si lo recoges tú', formatPrice(pickupTotal), 'cart-sums-offer') : '');
     updateCashOptions(total);
 
     var missing = type === 'delivery' ? round2(Number(delivery.minimum || 0) - subtotal) : 0;
