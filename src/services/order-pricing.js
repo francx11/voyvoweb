@@ -6,6 +6,7 @@ const { ORDERING_FILE, ORDER_MAX_QTY, ORDER_MAX_ITEMS } = require('../config');
 const { readJSON } = require('../lib/json-store');
 const { cleanText } = require('../lib/clean-text');
 const { resolveGroups } = require('./modifier-groups');
+const { resolveOffers, offerDiscounts } = require('./order-offers');
 
 const MENU_FILE = 'menu.json';
 
@@ -130,6 +131,7 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
     half = { itemId: halfItem.id, name: halfItem.name };
   }
 
+  const halfOption = modifiers.find((m) => m.id === 'mitad');
   const modsCents = modifiers.reduce((sum, m) => sum + toCents(m.price), 0);
   const lineCents = (unitCents + modsCents) * qty;
   return {
@@ -144,6 +146,13 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
     notes: cleanText(raw.notes, 200),
     lineTotal: toEuros(lineCents),
     _cents: lineCents,
+    _offer: {
+      tierId: (item.pricing || {}).tierId,
+      sizeId,
+      qty,
+      unitCents,
+      halfCents: halfOption ? toCents(halfOption.price) : 0,
+    },
   };
 }
 
@@ -166,6 +175,15 @@ function priceOrder(rawItems, fulfillmentType) {
   });
 
   const subtotalCents = items.reduce((sum, li) => sum + li._cents, 0);
+  // The offers are only for orders the customer picks up.
+  const discounts =
+    fulfillmentType === 'pickup'
+      ? offerDiscounts(
+          items.map((li) => li._offer),
+          resolveOffers(ordering.offers, menu)
+        )
+      : [];
+  const discountCents = discounts.reduce((sum, d) => sum + d.cents, 0);
   const delivery = ordering.delivery || {};
   let feeCents = 0;
   if (fulfillmentType === 'delivery') {
@@ -176,12 +194,16 @@ function priceOrder(rawItems, fulfillmentType) {
     feeCents = toCents(delivery.fee || 0);
   }
 
-  for (const li of items) delete li._cents;
+  for (const li of items) {
+    delete li._cents;
+    delete li._offer;
+  }
   return {
     items,
     subtotal: toEuros(subtotalCents),
+    discounts: discounts.map(({ id, label, cents }) => ({ id, label, amount: toEuros(cents) })),
     deliveryFee: toEuros(feeCents),
-    total: toEuros(subtotalCents + feeCents),
+    total: toEuros(subtotalCents - discountCents + feeCents),
   };
 }
 

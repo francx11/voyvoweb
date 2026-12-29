@@ -104,7 +104,9 @@ se contaría dos veces.
 - [ ] Protección de datos: lo pendiente está en [seguridad-pedidos.md](seguridad-pedidos.md).
 - [ ] Publicar la versión del TPV que recibe los pedidos, poner el mismo `ORDERS_TPV_TOKEN` en el servidor y
       en el TPV (Ajustes › Negocio › Pedidos de la web) y hacer un pedido de prueba con el ticket en papel.
-- [ ] En las ofertas de pizzas (familiar a 10 €, a 12 € y 3 por 18 €) el cliente escribe en las notas cuáles quiere.
+- [x] Las ofertas de pizzas (familiar a 10 €, a 12 € y 3 por 18 €) se aplican solas al recoger, como en la caja. Reglas en `ordering.json` › `offers`; precio y nombre, los de su ficha en `menu.json`. Si cambian aquí, cambiarlas también en la caja.
+- [ ] Decidir si sus fichas se siguen pudiendo pedir sueltas (ahí el cliente escribe en las notas qué pizzas quiere).
+- [ ] «Churrillos a 2 € con una familiar» se anuncia en Ofertas, pero ni la web ni la caja la aplican.
 
 ## Control de pedidos falsos
 

@@ -339,6 +339,37 @@
       ]
     }
   },
+  "offers": [
+    {
+      "id": "oferta-familiar-clasica",
+      "sizeId": "fam",
+      "tiers": [
+        "clasica"
+      ],
+      "count": 1
+    },
+    {
+      "id": "oferta-familiar-especial",
+      "sizeId": "fam",
+      "tiers": [
+        "especial"
+      ],
+      "count": 1
+    },
+    {
+      "id": "oferta-3-pizzas-pequenas",
+      "sizeId": "peq",
+      "tiers": [
+        "clasica",
+        "especial"
+      ],
+      "count": 3,
+      "max": {
+        "especial": 1
+      },
+      "coversHalf": true
+    }
+  ],
   "delivery": {
     "fee": 2,
     "minimum": 8,

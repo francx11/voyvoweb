@@ -1343,7 +1343,9 @@
         </div>
         ${o.fulfillment.notes ? `<p style="font-size:0.8rem;color:var(--muted);margin-bottom:0.4rem"><em>${esc(o.fulfillment.notes)}</em></p>` : ''}
         ${callHtml}
-        <ul class="order-items">${itemsHtml}</ul>
+        <ul class="order-items">${itemsHtml}${(o.discounts || [])
+          .map((d) => `<li>Oferta: ${esc(d.label)} (−${Number(d.amount).toFixed(2).replace('.', ',')} €)</li>`)
+          .join('')}</ul>
         <div class="order-card-foot">
           <span class="order-total">Total: ${Number(o.total).toFixed(2).replace('.', ',')} €</span>
           <div class="order-actions">${actions}${reportBtn}</div>

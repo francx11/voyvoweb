@@ -283,6 +283,7 @@ router.get('/:id/status', async (req, res, next) => {
       payAtDoor: order.payment.payAtDoor,
       cashWith: order.payment.cashWith,
       total: order.total,
+      discounts: order.discounts || [],
       deliveryFee: order.deliveryFee,
       fulfillmentType: order.fulfillment.type,
       items: order.items,

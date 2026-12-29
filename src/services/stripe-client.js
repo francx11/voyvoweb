@@ -16,7 +16,7 @@ const mode = () => ((process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_')
 // Hosted Checkout session built from the server-priced snapshot; amounts in
 // cents. metadata.orderId is how the webhook finds its way back.
 function createCheckoutSession(order) {
-  const lineItems = order.items.map((li) => {
+  const itemized = order.items.map((li) => {
     const modsCents = li.modifiers.reduce((sum, m) => sum + Math.round(m.price * 100), 0);
     const label =
       li.name +
@@ -31,7 +31,18 @@ function createCheckoutSession(order) {
       quantity: li.qty,
     };
   });
-  if (order.deliveryFee > 0) {
+  // Stripe takes no negative lines: with an offer, the whole order is one line.
+  const discounted = (order.discounts || []).length > 0;
+  const whole = {
+    price_data: {
+      currency: 'eur',
+      product_data: { name: `Pedido ${order.code}` },
+      unit_amount: Math.round(order.total * 100),
+    },
+    quantity: 1,
+  };
+  const lineItems = discounted ? [whole] : itemized;
+  if (order.deliveryFee > 0 && !discounted) {
     lineItems.push({
       price_data: {
         currency: 'eur',

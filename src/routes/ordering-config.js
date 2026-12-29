@@ -6,6 +6,7 @@ const { readJSON, writeJSON } = require('../lib/json-store');
 const requireAuth = require('../middleware/require-auth');
 const { isOpenNow, todayWindows } = require('../services/ordering-schedule');
 const { resolveGroups } = require('../services/modifier-groups');
+const { resolveOffers } = require('../services/order-offers');
 const stripeClient = require('../services/stripe-client');
 const tillPresence = require('../services/till-presence');
 
@@ -136,6 +137,7 @@ function sanitizeOrderingConfig(body, current) {
 router.get('/config', (_req, res) => {
   const cfg = readJSON(ORDERING_FILE, {});
   const enabled = FEATURES.ordering && cfg.enabled !== false;
+  const menu = readJSON('menu.json', []);
   res.json({
     enabled,
     open: enabled && isOpenNow(cfg),
@@ -146,7 +148,8 @@ router.get('/config', (_req, res) => {
     closedDates: cfg.closedDates || [],
     holidayDates: cfg.holidayDates || [],
     tiers: cfg.tiers || {},
-    modifierGroups: resolveGroups(cfg.modifierGroups, readJSON('menu.json', [])),
+    modifierGroups: resolveGroups(cfg.modifierGroups, menu),
+    offers: resolveOffers(cfg.offers, menu),
     delivery: {
       fee: (cfg.delivery && cfg.delivery.fee) || 0,
       minimum: (cfg.delivery && cfg.delivery.minimum) || 0,

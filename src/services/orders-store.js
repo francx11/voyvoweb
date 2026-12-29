@@ -104,6 +104,7 @@ function createOrder({
     fulfillment,
     items: pricing.items,
     subtotal: pricing.subtotal,
+    discounts: pricing.discounts,
     deliveryFee: pricing.deliveryFee,
     total: pricing.total,
     events: [{ at: now, status }],

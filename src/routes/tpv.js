@@ -46,6 +46,7 @@ const forTill = (o) => ({
   paid: o.payment.status === 'paid',
   cashWith: o.payment.cashWith || null,
   items: o.items,
+  discounts: o.discounts || [],
   deliveryFee: o.deliveryFee,
   total: o.total,
 });

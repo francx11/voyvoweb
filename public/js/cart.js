@@ -84,6 +84,30 @@
   function cartSubtotal() {
     return round2(cart.reduce(function (sum, line) { return sum + lineTotal(line); }, 0));
   }
+  // Same rules as the server (order-offers.js): only for pickup.
+  function cartDiscounts(fulfillmentType) {
+    if (fulfillmentType !== 'pickup') return [];
+    var cents = function (n) { return Math.round(Number(n) * 100); };
+    var lines = cart.map(function (line) {
+      var item = getItem(line.itemId) || {};
+      var half = resolveModifiers(item, line.modifierIds).filter(function (m) { return m.id === 'mitad'; })[0];
+      return {
+        tierId: (item.pricing || {}).tierId, sizeId: line.sizeId, qty: line.qty,
+        unitCents: cents(lineUnitPrice(item, line.sizeId)), halfCents: half ? cents(half.price) : 0,
+      };
+    });
+    return VV.offerDiscounts(lines, orderingConfig.offers);
+  }
+  function cartDiscountTotal(fulfillmentType) {
+    return cartDiscounts(fulfillmentType).reduce(function (sum, d) { return sum + d.cents; }, 0) / 100;
+  }
+  // Price of one pizza of this size when picked up, if there is an offer for it.
+  function pickupPrice(item, size) {
+    var offer = (orderingConfig.offers || []).filter(function (o) {
+      return o.count === 1 && o.sizeId === size.id && o.tiers.indexOf((item.pricing || {}).tierId) !== -1;
+    })[0];
+    return offer && offer.cents < Math.round(size.price * 100) ? offer.cents / 100 : null;
+  }
   function lineBlocked(line, fulfillmentType) {
     var item = getItem(line.itemId);
     if (!item) return false;
@@ -241,7 +265,7 @@
   function updateBadge() {
     var count = cart.reduce(function (sum, l) { return sum + l.qty; }, 0);
     badgeEl.textContent = String(count);
-    $('#vv-cart-bar-total').textContent = formatPrice(cartSubtotal());
+    $('#vv-cart-bar-total').textContent = formatPrice(round2(cartSubtotal() - cartDiscountTotal(getSelectedFulfillmentType())));
     fabEl.setAttribute('aria-label', 'Ver tu pedido, ' + count + (count === 1 ? ' producto' : ' productos'));
     fabEl.hidden = count === 0;
     document.body.classList.toggle('has-cart', count > 0);
@@ -258,9 +282,14 @@
     unlockScroll();
   }
 
+  // What the home poster's switch says, until the order has its own.
+  function homeChoice() {
+    var pickup = document.getElementById('modo-recoger');
+    return pickup && pickup.checked ? 'pickup' : 'delivery';
+  }
   function getSelectedFulfillmentType() {
     var checked = document.querySelector('input[name="fulfillment"]:checked');
-    return checked ? checked.value : 'delivery';
+    return checked ? checked.value : homeChoice();
   }
 
   function renderDrawer() {
@@ -358,8 +387,7 @@
 
   // The same switch as the home poster, and it starts where that one was left.
   function modeHtml() {
-    var homeChoice = document.getElementById('modo-recoger');
-    var pickup = !!(homeChoice && homeChoice.checked);
+    var pickup = homeChoice() === 'pickup';
     return '<fieldset class="cart-mode"><legend class="visually-hidden">¿A domicilio o para recoger?</legend>' +
       '<div class="cart-mode-tabs">' +
         '<label><input type="radio" name="fulfillment" value="delivery"' + (pickup ? '' : ' checked') + '><span>A domicilio</span></label>' +
@@ -459,6 +487,7 @@
         : esc(onPage('.js-address')) + ' · Pagas al recogerlo');
     $('#vv-hint-payment-cash').textContent = type === 'delivery' ? 'Al repartidor, en la puerta' : 'Al recogerlo';
     $('#vv-hint-payment-card').textContent = type === 'delivery' ? 'El repartidor lleva datáfono' : 'En el local, al recogerlo';
+    updateBadge(); // the offers for pickup change the total
     renderLines(); // re-highlight lines blocked for the newly chosen type
     updateCheckoutDerived();
   }
@@ -570,11 +599,20 @@
     var subtotal = cartSubtotal();
     var delivery = orderingConfig.delivery || {};
     var fee = type === 'delivery' ? Number(delivery.fee || 0) : 0;
-    var total = round2(subtotal + fee);
+    var discounts = cartDiscounts(type);
+    var total = round2(subtotal - cartDiscountTotal(type) + fee);
+    var savedByPickup = type === 'delivery' ? cartDiscountTotal('pickup') : 0;
 
-    $('#vv-c-sums').innerHTML = (fee
-      ? '<div><dt>Productos</dt><dd>' + formatPrice(subtotal) + '</dd></div><div><dt>Envío</dt><dd>' + formatPrice(fee) + '</dd></div>'
-      : '') + '<div class="cart-sums-total"><dt>Total <small>IVA incluido</small></dt><dd>' + formatPrice(total) + '</dd></div>';
+    var row = function (label, value, cls) {
+      return '<div' + (cls ? ' class="' + cls + '"' : '') + '><dt>' + label + '</dt><dd>' + value + '</dd></div>';
+    };
+    $('#vv-c-sums').innerHTML = (fee || discounts.length ? row('Productos', formatPrice(subtotal)) : '') +
+      discounts.map(function (d) {
+        return row('Oferta: ' + esc(d.label), '−' + formatPrice(d.cents / 100), 'cart-sums-offer');
+      }).join('') +
+      (fee ? row('Envío', formatPrice(fee)) : '') +
+      row('Total <small>IVA incluido</small>', formatPrice(total), 'cart-sums-total') +
+      (savedByPickup ? row('Si lo recoges tú', formatPrice(round2(subtotal - savedByPickup)), 'cart-sums-offer') : '');
     updateCashOptions(total);
 
     var missing = type === 'delivery' ? round2(Number(delivery.minimum || 0) - subtotal) : 0;
@@ -853,8 +891,10 @@
         sizes.map(function (s, i) {
           var suffix = s.fulfillment === 'pickup' ? ' (solo recoger)' :
             s.fulfillment === 'delivery' ? ' (solo domicilio)' : '';
+          var atShop = pickupPrice(item, s);
           return '<label class="cart-radio"><input type="radio" name="vv-size" value="' + esc(s.id) + '"' +
-            (i === 0 ? ' checked' : '') + '><span>' + esc(s.label) + esc(suffix) + '</span><b>' + formatPrice(s.price) + '</b></label>';
+            (i === 0 ? ' checked' : '') + '><span>' + esc(s.label) + esc(suffix) +
+            (atShop ? '<small class="cart-offer-hint">' + formatPrice(atShop) + ' si lo recoges tú</small>' : '') + '</span><b>' + formatPrice(s.price) + '</b></label>';
         }).join('') +
       '</fieldset>';
     }

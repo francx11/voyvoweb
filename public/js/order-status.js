@@ -169,6 +169,9 @@
         '<div class="order-body">' +
           '<ul class="order-items">' + order.items.map(itemLineHtml).join('') + '</ul>' +
           '<dl class="cart-sums">' +
+            (order.discounts || []).map(function (d) {
+              return '<div class="cart-sums-offer"><dt>Oferta: ' + esc(d.label) + '</dt><dd>−' + formatPrice(d.amount) + '</dd></div>';
+            }).join('') +
             (order.deliveryFee ? '<div><dt>Envío</dt><dd>' + formatPrice(order.deliveryFee) + '</dd></div>' : '') +
             '<div class="cart-sums-total"><dt>Total</dt><dd>' + formatPrice(order.total) + '</dd></div></dl>' +
           '<p class="order-meta">' + esc(fulfillmentLabel(order.fulfillmentType)) + ' · ' + esc(paymentLabel(order)) + '</p>' +
