@@ -223,25 +223,103 @@ test('zoneTermsOf: mínimo propio, «Consúltanos» si falta y el general sin zo
   );
 });
 
-// La píldora de oferta del hero va escrita en el HTML del build: si la pusiera
-// solo main.js, aparecería tarde y empujaría el hero (CLS medido: 0,28).
-test('píldora de oferta del hero: la escribe el build con la primera oferta', async () => {
+// El selector del hero va escrito en el HTML del build: si lo rellenara solo
+// main.js, llegaría tarde y empujaría el hero (CLS medido con la píldora: 0,28).
+test('selector del hero: envío, mínimo y primera oferta, escapados y desde el build', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const { applyHeroDeal } = await import('../scripts/lib/pages.mjs');
+  const { applyHeroMode } = await import('../scripts/lib/pages.mjs');
   const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf-8');
+  const offers = {
+    active: true,
+    items: [{ title: 'Familiar <b>a</b> 10 €', description: 'Solo a recoger.' }],
+  };
+  const ordering = { delivery: { fee: 2, minimum: 8, minimumNote: 'en Santa Fe' } };
 
-  const con = applyHeroDeal(index, { active: true, items: [{ title: 'Familiar <b>a</b> 10 €' }] });
-  assert.match(con, /<a href="#offers" class="hero-deal" id="hero-deal">/);
-  assert.ok(
-    con.includes('id="hero-deal-text">Familiar &lt;b&gt;a&lt;/b&gt; 10 €</span>'),
-    'título sin escapar'
+  const con = applyHeroMode(index, { offers, ordering });
+  assert.ok(con.includes('id="hero-home-title">Envío 2,00 €</strong>'));
+  assert.ok(con.includes('id="hero-home-text">Pedido mínimo 8,00 € en Santa Fe.</span>'));
+  assert.ok(con.includes('id="hero-pickup-title">Familiar &lt;b&gt;a&lt;/b&gt; 10 €</strong>'));
+  assert.ok(con.includes('id="hero-pickup-text">Solo a recoger.</span>'));
+
+  // Sin ofertas ni reparto configurados se queda el texto de reserva.
+  assert.strictEqual(applyHeroMode(index, { offers: { active: false, items: [] } }), index);
+  assert.throws(() => applyHeroMode('<main></main>', { offers }), /hero-pickup-title/);
+});
+
+test('escaparate: favoritas, luego nuevas, solo con foto y como mucho seis', async () => {
+  const { favorites, applyFavorites } = await import('../scripts/lib/pages.mjs');
+  const dish = (name, tag, extra) => ({
+    name,
+    tag,
+    category: 'Pizzas',
+    active: true,
+    price: 9,
+    ...extra,
+  });
+  const menu = [
+    dish('Normal', 'Clásica', FOTO('n')),
+    dish('Sin foto', 'Favorita'),
+    dish('Nueva', 'Nueva', FOTO('nu')),
+    dish('Refresco', 'Favorita', { ...FOTO('r'), category: 'Bebidas' }),
+    dish('Retirada', 'Favorita', { ...FOTO('x'), active: false }),
+    dish('Favorita', 'Favorita', {
+      ...FOTO('f'),
+      pricing: {
+        mode: 'sizes',
+        sizes: [
+          { label: 'G', price: 12 },
+          { label: 'P', price: 7 },
+        ],
+      },
+    }),
+  ];
+  assert.deepStrictEqual(
+    favorites(menu, ORDERING, {}).map((item) => item.name),
+    ['Favorita', 'Nueva', 'Normal']
   );
+  const many = Array.from({ length: 9 }, (_, i) => dish(`P${i}`, '', FOTO(`p${i}`)));
+  assert.strictEqual(favorites(many, ORDERING, {}).length, 6);
+  assert.strictEqual(favorites(menu, ORDERING, { menu: { photos: 'never' } }).length, 0);
 
-  // Sin ofertas activas no se toca: queda oculta.
-  assert.strictEqual(applyHeroDeal(index, { active: false, items: [{ title: 'x' }] }), index);
-  assert.strictEqual(applyHeroDeal(index, { active: true, items: [] }), index);
-  assert.throws(() => applyHeroDeal('<main></main>', { active: true, items: [] }), /hero-deal/);
+  const html = applyFavorites('<ul id="fav-grid"></ul>', { menu, ordering: ORDERING, site: {} });
+  assert.ok(html.includes('href="/carta/#cat-pizzas"'));
+  assert.ok(html.includes('desde 7,00 €'));
+});
+
+test('/carta/: con tarifa común los precios van una vez y la fila no los repite', async () => {
+  const { renderCarta } = await import('../scripts/lib/pages.mjs');
+  const tiers = {
+    c: {
+      sizes: [
+        { label: 'Pequeña 30 cm · 1 persona', price: 6.7 },
+        { label: 'Familiar 40 cm', price: 11.7 },
+      ],
+    },
+  };
+  const menu = MENU.map((item) => ({ ...item, pricing: { mode: 'tier', tierId: 'c' } }));
+  const html = await renderCarta({
+    domain: 'x.test',
+    menu,
+    ordering: { enabled: false, tiers },
+    site: {},
+  });
+  assert.strictEqual(html.split('6,70 €').length - 1, 1);
+  assert.match(html, /class="size-disc" style="--cm: 30">30 cm/);
+  assert.ok(!html.includes('carta-item-price'));
+});
+
+// Un plato sin alérgenos declarados no puede pasar por apto al filtrar.
+test('/carta/: filtro de alérgenos con trazas y con los platos sin dato marcados', async () => {
+  const html = await carta({}, [{ ...MENU[0], allergens: ['gluten'], traces: ['huevo'] }, MENU[1]]);
+  assert.ok(html.includes('data-alerg="gluten|huevo"'));
+  assert.ok(html.includes('data-alerg="?"'));
+  assert.ok(
+    html.includes('data-allergen="huevo">Sin huevo</button>'),
+    'las trazas también filtran'
+  );
+  assert.ok(!html.includes('data-allergen="?"'));
+  assert.match(html, /<details class="allergen-box" data-allergen-filter hidden>/);
 });
 
 test('banda de ofertas: la escribe el build con el mismo marcado que main.js', async () => {

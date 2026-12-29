@@ -296,7 +296,7 @@ test('todas las páginas publicadas llevan la misma cabecera y el mismo pie', ()
   for (const page of pages) {
     const html = fs.readFileSync(path.join(OUT, page), 'utf-8');
     const header = html.match(/<header class="site-header">[\s\S]*?<\/header>/g) || [];
-    const footer = html.match(/<footer class="site-footer[^"]*">[\s\S]*?<\/footer>/g) || [];
+    const footer = html.match(/<footer class="site-footer[^>]*>[\s\S]*?<\/footer>/g) || [];
     assert.strictEqual(header.length, 1, `${page}: debe tener una sola cabecera común`);
     assert.strictEqual(footer.length, 1, `${page}: debe tener un solo pie común`);
     assert.ok(html.includes('src="/js/ui.js"'), `${page}: no carga js/ui.js`);

@@ -92,10 +92,6 @@
       $$('.js-tel-link, .js-order').forEach(function (a) { a.href = telHref; });
       setText('.js-phone', s.phone);
     }
-    if (s.hours && !/^PENDIENTE/i.test(s.hours)) {
-      $('#hours-value').textContent = s.hours;
-      $('#hours-item').hidden = false;
-    }
   }
 
   /* ── Menu: products or PDF ──────────────────────────── */
@@ -145,17 +141,31 @@
     });
     var tier = same && orderingConfig && orderingConfig.tiers && orderingConfig.tiers[first.tierId];
     if (!tier || !tier.sizes || !tier.sizes.length) return '';
-    return '<p class="menu-tiers">' + tier.sizes.map(function (s) {
-      var parts = String(s.label || '').split(' · ');
-      return '<span class="menu-tier"><strong>' + esc(parts[0]) + '</strong>' +
-        (parts[1] ? ' ' + esc(parts.slice(1).join(' · ')) : '') +
-        ' <span class="menu-tier-price">' + esc(formatPrice(s.price)) + '</span></span>';
-    }).join('') + '</p>';
+    return '<ul class="sizes">' + tier.sizes.map(tierHtml).join('') + '</ul>';
+  }
+
+  /* Mismo marcado que tierHtml() de scripts/lib/pages.mjs (/carta/). */
+  function tierHtml(size) {
+    var parts = String(size.label || '').split(' · ');
+    var cm = (parts[0].match(/(\d+(?:[.,]\d+)?)\s*cm\b/i) || [])[1];
+    var people = parts.slice(1).join(' · ');
+    return '<li class="size">' +
+      (cm ? '<span class="size-disc" style="--cm: ' + esc(cm.replace(',', '.')) + '">' + esc(cm) + ' cm</span>' : '') +
+      '<span class="size-name">' + esc(shortSizeLabel(parts[0])) + '</span>' +
+      (people ? '<span class="size-people">' + esc(people) + '</span>' : '') +
+      '<strong class="size-price">' + esc(formatPrice(size.price)) + '</strong></li>';
   }
 
   // Contains or may contain: an allergy filter has to hide both.
   function allergensAndTraces(p) {
     return (p.allergens || []).concat(p.traces || []);
+  }
+  // Con algún filtro puesto, un plato sin alérgenos declarados también se
+  // esconde: que falte el dato no quiere decir que no los lleve.
+  function passesAllergenFilter(p) {
+    if (!excludedAllergens.size) return true;
+    var al = allergensAndTraces(p);
+    return al.length > 0 && !al.some(function (a) { return excludedAllergens.has(a); });
   }
 
   function isOrderable(p) {
@@ -354,11 +364,7 @@
     var wrap = $('#menu-cards');
     var visible = items.filter(function (p) { return p.active !== false; })
       .filter(function (p) { return !isDuplicatePromo(p); })
-      .filter(function (p) {
-        var al = allergensAndTraces(p);
-        for (var a of excludedAllergens) if (al.indexOf(a) !== -1) return false;
-        return true;
-      });
+      .filter(passesAllergenFilter);
     if (!visible.length) {
       wrap.innerHTML = '<p class="menu-empty">Ninguna pizza cumple ese filtro. ' +
         'Llámanos y te la preparamos a medida.</p>';
@@ -413,9 +419,7 @@
     var slides = photosMode === 'never' ? [] : items.filter(function (p) {
       // Mismo filtro de alérgenos que la lista: con «Sin gluten» marcado no
       // puede seguir enseñando fotos de platos con gluten.
-      var al = allergensAndTraces(p);
-      for (var a of excludedAllergens) if (al.indexOf(a) !== -1) return false;
-      return p.active !== false && !isDuplicatePromo(p) && p.image &&
+      return passesAllergenFilter(p) && p.active !== false && !isDuplicatePromo(p) && p.image &&
         NO_PHOTO_CATEGORIES.indexOf(p.category || '') === -1 &&
         completeSections[p.category || ''] !== true;
     });
@@ -589,6 +593,7 @@
     });
     if (!all.length) return;
     var box = $('#allergen-filters');
+    var chips = $('#allergen-chips');
     all.forEach(function (a) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -602,9 +607,38 @@
         renderMenu(items);
         renderDishCarousel(items);
       });
-      box.appendChild(b);
+      chips.appendChild(b);
     });
     box.hidden = false;
+  }
+
+  /* ── Escaparate: seis platos con foto ─────────────────
+     Con los pedidos online apagados la portada no repite la carta: enseña unos
+     pocos platos y manda a /carta/. Misma regla y mismo marcado que
+     favorites()/favHtml() de scripts/lib/pages.mjs; si tocas uno, toca el otro. */
+  var FAV_COUNT = 6;
+  var FAV_RANK = { Favorita: 0, Nueva: 1 };
+  function favorites(items) {
+    if (photosMode === 'never') return [];
+    var rank = function (p) { return p.tag in FAV_RANK ? FAV_RANK[p.tag] : 2; };
+    return items.filter(function (p) {
+      return p.active !== false && !isDuplicatePromo(p) && p.image &&
+        NO_PHOTO_CATEGORIES.indexOf(p.category || '') === -1;
+    }).sort(function (a, b) { return rank(a) - rank(b); }).slice(0, FAV_COUNT);
+  }
+  function favHtml(p) {
+    var price = priceShort(p).replace(/^Desde/, 'desde');
+    var set = p.imageThumb
+      ? ' srcset="' + esc(p.imageThumb) + ' 240w, ' + esc(p.image) + ' 960w" sizes="(max-width: 640px) 45vw, 340px"'
+      : '';
+    return '<li><a class="fav" href="/carta/#cat-' + esc(slug(p.category || '')) + '">' +
+      '<span class="fav-photo"><img src="' + esc(p.image) + '"' + set + ' alt="' + esc(p.imageAlt || '') +
+        '" width="960" height="960" loading="lazy" decoding="async">' +
+        (p.tag in FAV_RANK ? '<span class="fav-tag">' + esc(p.tag) + '</span>' : '') + '</span>' +
+      '<span class="fav-name">' + esc(p.name) + '</span>' +
+      (p.description ? '<span class="fav-desc">' + esc(p.description) + '</span>' : '') +
+      (price ? '<span class="fav-price">' + esc(price) + '</span>' : '') +
+    '</a></li>';
   }
 
   function loadMenu() {
@@ -615,26 +649,35 @@
     photosMode = ['auto', 'always', 'never'].indexOf(photos) !== -1 ? photos : 'auto';
     var pdf = SITE.menu && SITE.menu.pdf;
     var pdfBox = $('#menu-pdf');
+    var favGrid = $('#fav-grid');
+    var ordering = !!(orderingConfig && orderingConfig.enabled);
     // PDF-only: the client uploaded their menu as a PDF; skip the products fetch
     if (mode === 'pdf' && pdf) {
-      $('#menu-products').hidden = true;
+      favGrid.hidden = true;
       pdfBox.hidden = false;
       $('#menu-pdf-link').href = pdf;
       return;
     }
-    // "both": cards AND a link to the PDF (shown together, with the PDF note)
+    // "both": dishes AND a link to the PDF
     if (mode === 'both' && pdf) {
       pdfBox.hidden = false;
-      pdfBox.classList.add('menu-pdf--inline');
       $('#menu-pdf-link').href = pdf;
     } else {
       pdfBox.hidden = true;
     }
+    favGrid.hidden = ordering;
+    $('#menu-products').hidden = !ordering;
+    // El build estático ya trae el escaparate escrito: ni se pide la carta.
+    if (!ordering && favGrid.children.length) return;
     fetch(apiUrl('menu'))
       .then(function (r) { return r.json(); })
       .then(function (items) {
         if (!items.length) return;
         VV.menuItems = items;
+        if (!ordering) {
+          favGrid.innerHTML = favorites(items).map(favHtml).join('');
+          return;
+        }
         initAllergenFilters(items);
         renderMenu(items);
         renderDishCarousel(items);
@@ -721,7 +764,15 @@
     return esc(title).replace(/(\d+(?:,\d+)?\s?€)/, '<span class="offer-price">$1</span>');
   }
 
+  /* Lado «Para recoger» del selector del hero: la primera oferta, que es solo
+     para recoger. Igual que applyHeroMode() de scripts/lib/pages.mjs. */
+  function heroPickup(offer) {
+    setText('#hero-pickup-title', offer.title);
+    setText('#hero-pickup-text', offer.description);
+  }
+
   function loadOffers() {
+    if (STATIC) return; // el build ya las deja escritas en el HTML
     fetch(apiUrl('offers'))
       .then(function (r) { return r.json(); })
       .then(function (data) {
@@ -739,12 +790,7 @@
         }).join('');
         $('#offers').hidden = false;
         observeReveals('#offers');
-        // La primera oferta sube al hero, para verla sin bajar.
-        var deal = $('#hero-deal');
-        if (deal) {
-          $('#hero-deal-text').textContent = items[0].title;
-          deal.hidden = false;
-        }
+        heroPickup(items[0]);
       })
       .catch(function () {});
   }
@@ -800,24 +846,14 @@
       .catch(function () {});
   }
 
-  /* ── Contact form: composes an email message ────────── */
-  $('#contact-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var name = $('#f-name').value.trim();
-    var phone = $('#f-phone').value.trim();
-    var reason = $('#f-reason').value;
-    var msg = $('#f-message').value.trim();
-    var text = 'Hola, soy ' + name + (phone ? ' (' + phone + ')' : '') + '.\n' +
-      (reason ? 'Motivo: ' + reason + '.\n' : '') + (msg || '');
-    var email = SITE.email || 'info@voyvolandosantafe.com';
-    window.location.href = 'mailto:' + email +
-      '?subject=' + encodeURIComponent('Consulta desde la web — ' + (reason || 'general')) +
-      '&body=' + encodeURIComponent(text);
-  });
-
   /* ── Gastos de envío (ordering.json → delivery) ─────── */
   function applyDelivery(cfg) {
     var d = (cfg && cfg.delivery) || {};
+    if (d.fee != null) setText('#hero-home-title', 'Envío ' + formatPrice(d.fee));
+    if (d.minimum) {
+      setText('#hero-home-text', 'Pedido mínimo ' + formatPrice(d.minimum) +
+        (d.minimumNote ? ' ' + d.minimumNote : '') + '.');
+    }
     var parts = [];
     if (d.fee != null) parts.push('Envío ' + formatPrice(d.fee));
     if (d.minimum) {

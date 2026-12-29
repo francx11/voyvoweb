@@ -136,6 +136,11 @@ router.get('/config', (_req, res) => {
     enabled,
     open: enabled && isOpenNow(cfg),
     todayWindows: todayWindows(cfg),
+    // Opening hours are public anyway; the header needs the whole week to say
+    // when the shop opens next.
+    schedule: cfg.schedule || {},
+    closedDates: cfg.closedDates || [],
+    holidayDates: cfg.holidayDates || [],
     tiers: cfg.tiers || {},
     modifierGroups: cfg.modifierGroups || {},
     delivery: {

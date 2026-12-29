@@ -53,18 +53,30 @@
       // Para recolocar hacen falta los altos reales, no los estimados de
       // content-visibility (ver «Rendimiento» en main.css).
       if (restoring || location.hash.length > 1) root.classList.add('cv-off');
+      // Si el visitante ya se ha puesto a mover la página, no se le quita.
+      var moved = false;
+      ['wheel', 'touchmove', 'keydown'].forEach(function (type) {
+        window.addEventListener(type, function () { moved = true; }, { once: true, passive: true });
+      });
       if (restoring) {
-        whenSettled(function () { jumpTo(Number(saved) || 0); });
+        whenSettled(function () { if (!moved) jumpTo(Number(saved) || 0); });
       } else if (location.hash.length > 1) {
         // Ancla (/#offers, /#story…): el navegador saltó antes de pintarse
         // la carta; se recoloca cuando el contenido ya está.
         whenSettled(function () {
           var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-          if (target) target.scrollIntoView();
+          if (target && !moved) target.scrollIntoView();
         });
       }
     });
   }
+
+  // Un ancla de la misma página (/#story, #offers): con los altos estimados de
+  // content-visibility el salto se quedaba corto o largo.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href*="#"]');
+    if (a && a.hash.length > 1 && a.pathname === location.pathname) root.classList.add('cv-off');
+  }, true);
 
   /* ── Modo oscuro: sigue al sistema salvo que se fuerce a mano (localStorage) ── */
   var themeBtn = document.getElementById('theme-toggle');
@@ -258,25 +270,156 @@
   }
 
   /* Vídeos de ambiente (fondo del hero de la portada): sin autoplay en el
-     HTML. Se reproducen solo mientras se ven, para no gastar datos del móvil
-     en un vídeo que nadie mira, y nunca con «reducir movimiento»: ahí se
-     queda el póster. Sin <source> (aún no hay vídeo) play() falla y también
-     se queda el póster, que es lo que se quiere. */
+     HTML. El fichero va a su resolución original, así que lo que se cuida es
+     cuándo se descarga: después de cargar la página (no compite con el póster,
+     que es el LCP), solo mientras se ve y con la pestaña delante. Con «reducir
+     movimiento», ahorro de datos o una red 2G no se pide y queda el póster. */
   var ambient = document.querySelectorAll('.js-ambient-video');
   if (ambient.length && 'IntersectionObserver' in window) {
-    var still = window.matchMedia('(prefers-reduced-motion: reduce)');
-    var vio = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        var v = entry.target;
-        if (entry.isIntersecting && !still.matches) {
+    var net = navigator.connection || {};
+    var frugal = net.saveData || /2g/.test(net.effectiveType || '');
+    var onScreen = [];
+    var syncAmbient = function () {
+      ambient.forEach(function (v) {
+        if (onScreen.indexOf(v) !== -1 && !document.hidden && !reduceMotion.matches && !frugal) {
           var p = v.play();
           if (p && p.catch) p.catch(function () {});
         } else {
           v.pause();
         }
       });
+    };
+    var vio = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        onScreen = onScreen.filter(function (v) { return v !== entry.target; });
+        if (entry.isIntersecting) onScreen.push(entry.target);
+      });
+      syncAmbient();
     }, { threshold: 0.25 });
-    ambient.forEach(function (v) { vio.observe(v); });
+    var startAmbient = function () { ambient.forEach(function (v) { vio.observe(v); }); };
+    if (document.readyState === 'complete') startAmbient();
+    else window.addEventListener('load', startAmbient);
+    document.addEventListener('visibilitychange', syncAmbient);
+    if (reduceMotion.addEventListener) reduceMotion.addEventListener('change', syncAmbient);
+  }
+
+  /* ── Abierto o cerrado ahora ([data-open-status]) ──────
+     Con la hora de Madrid, esté donde esté el visitante, y el horario de
+     data/ordering.json. Mismas reglas que src/services/ordering-schedule.js:
+     un día de closedDates no abre y uno de holidayDates va como un viernes. */
+  var DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  var DAY_NAMES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  function toMinutes(hhmm) {
+    var p = String(hhmm).split(':');
+    return Number(p[0]) * 60 + (Number(p[1]) || 0);
+  }
+  function openStatusText(cfg, now) {
+    var parts = {};
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Europe/Madrid', hour12: false, year: 'numeric', month: '2-digit',
+      day: '2-digit', hour: '2-digit', minute: '2-digit',
+    }).formatToParts(now).forEach(function (p) { parts[p.type] = p.value; });
+    var minutes = (Number(parts.hour) % 24) * 60 + Number(parts.minute);
+    for (var i = 0; i <= 7; i++) {
+      var date = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + i));
+      var iso = date.toISOString().slice(0, 10);
+      if ((cfg.closedDates || []).indexOf(iso) !== -1) continue;
+      var key = (cfg.holidayDates || []).indexOf(iso) !== -1 ? 'fri' : DAYS[date.getUTCDay()];
+      var windows = (cfg.schedule[key] || []).slice().sort(function (a, b) {
+        return toMinutes(a[0]) - toMinutes(b[0]);
+      });
+      for (var j = 0; j < windows.length; j++) {
+        var from = toMinutes(windows[j][0]);
+        if (i === 0 && minutes >= from && minutes < toMinutes(windows[j][1])) {
+          return { open: true, text: 'Abierto hasta las ' + windows[j][1] };
+        }
+        if (i > 0 || minutes < from) {
+          var day = i === 0 ? '' : i === 1 ? 'mañana ' : 'el ' + DAY_NAMES[date.getUTCDay()] + ' ';
+          return { open: false, text: 'Abrimos ' + day + 'a las ' + windows[j][0] };
+        }
+      }
+    }
+    return null;
+  }
+  var statusEl = document.querySelector('[data-open-status]');
+  if (statusEl) {
+    var syncStatus = function () {
+      try {
+        var status = openStatusText(JSON.parse(statusEl.getAttribute('data-open-status')), new Date());
+        statusEl.textContent = status ? status.text : '';
+        statusEl.classList.toggle('is-open', !!(status && status.open));
+      } catch (e) { statusEl.textContent = ''; }
+    };
+    syncStatus();
+    setInterval(syncStatus, 30000);
+  }
+
+  /* ── Barra de llamar (móvil) ───────────────────────────
+     Se aparta mientras hay otro botón de llamar a la vista. */
+  var callBar = document.querySelector('.call-bar');
+  if (callBar) {
+    var seen = [];
+    var callIo = 'IntersectionObserver' in window && new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        seen = seen.filter(function (el) { return el !== entry.target; });
+        if (entry.isIntersecting) seen.push(entry.target);
+      });
+      callBar.classList.toggle('is-away', seen.length > 0);
+    });
+    var callButtons = document.querySelectorAll('main .btn[href^="tel:"], .footer-call');
+    if (callIo) callButtons.forEach(function (el) { callIo.observe(el); });
+    if (!callIo || !callButtons.length) callBar.classList.remove('is-away');
+  }
+
+  /* ── Filtro de alérgenos de /carta/ ────────────────────
+     Esconde lo que lleva el alérgeno, lo que puede tener trazas y lo que no
+     tiene el dato («?»). El carrusel de fotos se quita mientras hay filtro. */
+  var filterBox = document.querySelector('[data-allergen-filter]');
+  if (filterBox) {
+    var filterStatus = document.querySelector('[data-allergen-status]');
+    filterBox.hidden = false;
+    filterBox.addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-allergen]');
+      if (!chip) return;
+      chip.setAttribute('aria-pressed', String(chip.getAttribute('aria-pressed') !== 'true'));
+      var out = [].map.call(filterBox.querySelectorAll('[aria-pressed="true"]'), function (c) {
+        return c.getAttribute('data-allergen');
+      });
+      var shown = 0;
+      document.querySelectorAll('.carta-group').forEach(function (group) {
+        var left = 0;
+        group.querySelectorAll('.carta-item').forEach(function (item) {
+          var has = item.getAttribute('data-alerg').split('|');
+          item.hidden = out.length > 0 && (has[0] === '?' || out.some(function (a) { return has.indexOf(a) !== -1; }));
+          if (!item.hidden) left++;
+        });
+        group.hidden = !left;
+        var pill = document.querySelector('.carta-nav a[href="#' + group.getAttribute('aria-labelledby') + '"]');
+        if (pill) pill.parentNode.hidden = !left;
+        shown += left;
+      });
+      var photos = document.querySelector('.dish-carousel');
+      if (photos) photos.hidden = out.length > 0;
+      filterStatus.textContent = !out.length ? '' : !shown
+        ? 'Ningún plato cumple ese filtro. Llámanos y lo vemos contigo.'
+        : 'Sin ' + out.join(', ') + ': ' + shown + (shown === 1 ? ' plato.' : ' platos.');
+    });
+  }
+
+  /* ── Formulario de /contacto/: redacta un correo ─────── */
+  var contactForm = document.getElementById('contact-form');
+  if (contactForm) {
+    contactForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var val = function (name) { return contactForm.elements[name].value.trim(); };
+      var reason = val('reason');
+      var phone = val('phone');
+      var text = 'Hola, soy ' + val('name') + (phone ? ' (' + phone + ')' : '') + '.\n' +
+        (reason ? 'Motivo: ' + reason + '.\n' : '') + val('message');
+      location.href = 'mailto:' + contactForm.getAttribute('data-email') +
+        '?subject=' + encodeURIComponent('Consulta desde la web — ' + (reason || 'general')) +
+        '&body=' + encodeURIComponent(text);
+    });
   }
 
   /* Mapa del pie: el iframe de Google Maps se crea solo al pulsar «Ver mapa».
