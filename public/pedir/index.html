@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <title>Pedir online | Pizzería Voy Volando, Santa Fe</title>
+  <meta name="description" content="Haz tu pedido online en Pizzería Voy Volando: a domicilio en Santa Fe (Granada) y alrededores o para recoger. Pagas al recibirlo.">
+  <link rel="canonical" href="https://voyvolandosantafe.com/pedir/">
+  <!-- pedidos:no -->
+  <meta name="robots" content="noindex">
+  <!-- /pedidos:no -->
+  <meta name="theme-color" content="#faf2e2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c1730" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+
+  <link rel="preload" href="/assets/fonts/barlow-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/alfa-slab-one-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/barlow-condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+
+  <!-- Tema elegido a mano (ui.js lo guarda en vv_theme): se aplica aquí, antes
+       de pintar, para que no parpadee el del sistema. La CSP del build lo
+       autoriza por su hash (scripts/lib/security-meta.mjs). Va ANTES de las
+       hojas de estilo: un script detrás de un <link rel="stylesheet"> espera a
+       que esa hoja llegue, y frenaba la descarga de main.css (~0,25 s en 4G). -->
+  <script>try{var t=localStorage.getItem('vv_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/pedir.css">
+</head>
+<body class="od">
+
+  <a class="skip-link" href="#content">Saltar a la carta</a>
+
+  <header class="od-header">
+    <a href="/" class="brand" aria-label="Voy Volando, volver a la portada">
+      <img src="/assets/logo-voyvolando.png" alt="" width="52" height="52" class="brand-logo">
+      <span class="brand-text"><span class="brand-name">Voy Volando</span><span class="open-status" id="od-open"></span></span>
+    </a>
+    <!-- pedidos:si -->
+    <button type="button" class="od-ic" id="od-find-btn" aria-expanded="false" aria-controls="od-find" aria-label="Buscar en la carta">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>
+    </button>
+    <!-- /pedidos:si -->
+  </header>
+
+  <!-- pedidos:no -->
+  <main id="content" class="od-off">
+    <h1>De momento, pide por teléfono</h1>
+    <p>Ahora mismo no se puede pedir por la web. Llámanos y te atendemos.</p>
+    <p><a class="btn btn-primary" href="tel:958442847">Llamar · 958 44 28 47</a></p>
+    <p><a class="btn btn-outline" href="/carta/">Ver la carta</a></p>
+  </main>
+  <!-- /pedidos:no -->
+  <!-- pedidos:si -->
+  <div class="od-find" id="od-find" role="search" hidden>
+    <label class="visually-hidden" for="od-q">Buscar en la carta</label>
+    <input type="search" id="od-q" placeholder="Buscar en la carta" autocomplete="off" enterkeyhint="search">
+  </div>
+  <div class="od-band section-navy">
+    <div class="od-band-in">
+      <div data-mode-box="page"></div>
+      <p class="od-terms" id="od-terms"></p>
+    </div>
+  </div>
+  <div class="airmail-rule" aria-hidden="true"></div>
+  <p class="od-closed" id="od-closed" hidden></p>
+
+  <div class="od-layout">
+    <nav class="od-nav" id="od-nav" aria-label="Categorías de la carta"></nav>
+    <main id="content" class="od-menu" tabindex="-1">
+      <h1 class="visually-hidden">Pedir online en Voy Volando</h1>
+      <div id="od-offers"></div>
+      <div id="od-menu"><p class="od-loading">Cargando la carta…</p></div>
+      <noscript><p class="od-loading">Para pedir por la web hace falta JavaScript. También puedes llamarnos al <a href="tel:958442847">958 44 28 47</a>.</p></noscript>
+    </main>
+    <aside class="od-aside" aria-label="Tu pedido" id="od-aside"></aside>
+  </div>
+
+  <button type="button" class="od-cta od-bar" id="od-bar" hidden><span id="od-bar-label"></span><b id="od-bar-total"></b></button>
+  <p class="visually-hidden" role="status" id="od-status"></p>
+
+  <dialog class="od-dialog" id="od-cats" aria-labelledby="od-cats-title"></dialog>
+  <dialog class="od-dialog" id="od-product" aria-labelledby="od-product-title"></dialog>
+  <dialog class="od-dialog" id="od-offer" aria-labelledby="od-offer-title"></dialog>
+  <dialog class="od-dialog" id="od-cart" aria-labelledby="od-cart-title"></dialog>
+  <dialog class="od-dialog" id="od-checkout" aria-labelledby="od-checkout-title"></dialog>
+  <!-- /pedidos:si -->
+
+  <footer class="od-footer">
+    <p>Pizzería Voy Volando · <span class="js-address">C. Cristóbal Colón, 7</span>, <span class="js-city">18320 Santa Fe, Granada</span></p>
+    <p><a href="tel:958442847" class="js-phone">958 44 28 47</a><a href="/aviso-legal/">Aviso legal</a><a href="/privacidad/">Privacidad</a></p>
+  </footer>
+
+  <script src="/js/ui.js" defer></script>
+  <!-- pedidos:si -->
+  <script src="/js/order-offers.js" defer></script>
+  <script src="/js/cart.js" defer></script>
+  <script src="/js/checkout.js" defer></script>
+  <script src="/js/pedir.js" defer></script>
+  <!-- /pedidos:si -->
+</body>
+</html>

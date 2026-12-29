@@ -16,12 +16,6 @@
   }
   function formatPrice(n) { return Number(n).toFixed(2).replace('.', ',') + ' €'; }
 
-  // Shared with cart.js: helpers + the menu/ordering data it fetches once
-  // here rather than re-fetching. Kept to the minimum surface cart.js needs.
-  var VV = window.VV = window.VV || {};
-  VV.esc = esc;
-  VV.formatPrice = formatPrice;
-
   /* ── API endpoints ────────────────────────────────────
      Two deployments share this file: the Express server, where /api/menu is
      a live route, and the static export on GitHub Pages, where the same
@@ -32,7 +26,7 @@
   function apiUrl(name) { return '/api/' + name + (STATIC ? '.json' : ''); }
 
   var SITE = {}; // editable content loaded from /api/site
-  var orderingConfig = null; // /api/ordering/config, needed to price/render orderable items
+  var orderingConfig = null; // /api/ordering/config, needed for prices and the order buttons
 
   /* ── Subtle reveals ─────────────────────────────────── */
   var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -94,551 +88,61 @@
     }
   }
 
-  /* ── Menu: products or PDF ──────────────────────────── */
-  var excludedAllergens = new Set();
-
-  // A size label like "Pequeña 30 cm · 1 persona" reads better in a price line
-  // abbreviated to just "Pequeña" — the cm and people are on the category's
-  // size line (tierLine) and redundant next to each price.
-  function shortSizeLabel(label) {
-    var stripped = String(label || '').replace(/\s*\d+(?:[.,]\d+)?\s*cm\b.*$/i, '').trim();
-    return stripped || label;
-  }
-  function priceNum(n) { return Number(n).toFixed(2).replace('.', ','); }
-
-  // Non-breaking spaces glue each size to its price so, when the line wraps
-  // on narrow screens, breaks only happen between sizes (at the " · ").
-  function sizesPriceLine(sizes) {
-    return sizes.map(function (s) {
-      var suffix = s.fulfillment === 'pickup' ? ' (solo recoger)' :
-        s.fulfillment === 'delivery' ? ' (solo domicilio)' : '';
-      return esc(shortSizeLabel(s.label)) + esc(suffix) + ' ' + priceNum(s.price);
-    }).join(' · ') + ' €';
-  }
-
-  // Resolves what price text to show, using ordering.json for tier/sizes
-  // pricing (the item itself only stores a tierId or a sizes array).
-  function priceDisplay(p) {
-    var pricing = p.pricing || {};
-    if (pricing.mode === 'tier') {
-      var tier = orderingConfig && orderingConfig.tiers && orderingConfig.tiers[pricing.tierId];
-      if (tier && tier.sizes && tier.sizes.length) return sizesPriceLine(tier.sizes);
-      return '';
-    }
-    if (pricing.mode === 'sizes' && Array.isArray(pricing.sizes) && pricing.sizes.length) {
-      return sizesPriceLine(pricing.sizes);
-    }
-    return p.price != null ? formatPrice(p.price) : '';
-  }
-
-  /* Pizzas share a tier: its sizes (diameter, people, price) go once under the
-     category title, as on the printed carta, instead of on every card. */
-  function tierLine(items) {
-    var first = items[0] && items[0].pricing;
-    if (!first || first.mode !== 'tier') return '';
-    var same = items.every(function (p) {
-      return p.pricing && p.pricing.mode === 'tier' && p.pricing.tierId === first.tierId;
-    });
-    var tier = same && orderingConfig && orderingConfig.tiers && orderingConfig.tiers[first.tierId];
-    if (!tier || !tier.sizes || !tier.sizes.length) return '';
-    return '<ul class="sizes">' + tier.sizes.map(tierHtml).join('') + '</ul>';
-  }
-
-  /* Mismo marcado que tierHtml() de scripts/lib/pages.mjs (/carta/). */
-  function tierHtml(size) {
-    var parts = String(size.label || '').split(' · ');
-    var cm = (parts[0].match(/(\d+(?:[.,]\d+)?)\s*cm\b/i) || [])[1];
-    var people = parts.slice(1).join(' · ');
-    return '<li class="size">' +
-      (cm ? '<span class="size-disc" style="--cm: ' + esc(cm.replace(',', '.')) + '">' + esc(cm) + ' cm</span>' : '') +
-      '<span class="size-name">' + esc(shortSizeLabel(parts[0])) + '</span>' +
-      (people ? '<span class="size-people">' + esc(people) + '</span>' : '') +
-      '<strong class="size-price">' + esc(formatPrice(size.price)) + '</strong></li>';
-  }
-
-  // Contains or may contain: an allergy filter has to hide both.
-  function allergensAndTraces(p) {
-    return (p.allergens || []).concat(p.traces || []);
-  }
-  // Con algún filtro puesto, un plato sin alérgenos declarados también se
-  // esconde: que falte el dato no quiere decir que no los lleve.
-  function passesAllergenFilter(p) {
-    if (!excludedAllergens.size) return true;
-    var al = allergensAndTraces(p);
-    return al.length > 0 && !al.some(function (a) { return excludedAllergens.has(a); });
-  }
-
-  function isOrderable(p) {
-    if (p.addOn) return false; // offered inside its dish
-    var pricing = p.pricing || {};
-    if (pricing.mode === 'tier') {
-      var tier = orderingConfig && orderingConfig.tiers && orderingConfig.tiers[pricing.tierId];
-      return !!(tier && tier.sizes && tier.sizes.length);
-    }
-    if (pricing.mode === 'sizes') return Array.isArray(pricing.sizes) && pricing.sizes.length > 0;
-    return p.price != null;
-  }
-
-  // Groups items by category, keeping the order categories first appear in.
-  function groupByCategory(items) {
-    var order = [];
-    var byCategory = {};
-    items.forEach(function (p) {
-      var cat = p.category || '';
-      if (!Object.prototype.hasOwnProperty.call(byCategory, cat)) {
-        byCategory[cat] = [];
-        order.push(cat);
-      }
-      byCategory[cat].push(p);
-    });
-    return order.map(function (cat) { return { category: cat, items: byCategory[cat] }; });
-  }
-
-  var MENU_PLACEHOLDER = '/assets/menu-placeholder.svg';
-
-  /* Cuándo una tarjeta reserva su hueco de foto. Lo fija site.menu.photos desde
-     el panel (ver MENU_PHOTOS en src/routes/site.js); loadMenu() lo rellena.
-       auto   — hueco solo si el plato tiene foto. Es el defecto, y el motivo de
-                serlo: sin fotos subidas la carta sale compacta, y en cuanto el
-                panel sube la primera, esa tarjeta la enseña sin tocar ajustes.
-       always — hueco siempre, con el placeholder donde falte (lo de antes).
-       never  — nunca, aunque haya foto subida. */
-  var photosMode = 'auto';
-  function mediaSrc(p) {
-    if (photosMode === 'never') return '';
-    if (p.image) return p.image;
-    return photosMode === 'always' ? MENU_PLACEHOLDER : '';
-  }
-
-  /* Secciones a medio fotografiar (decisión de socios, 2026-11-17): la fila
-     solo lleva miniatura cuando TODA su sección tiene foto, para que ninguna
-     sección parezca a medias. Las fotos de las demás van al carrusel de arriba
-     de la carta (renderDishCarousel), que se vacía solo según se completan.
-     Bebidas y Extras nunca llevan foto: ahí no ayuda a elegir. Misma regla en
-     /carta/ (photoSections de scripts/lib/pages.mjs); si tocas una, toca la otra. */
+  /* ── Escaparate: seis platos con foto ─────────────────
+     La portada no repite la carta: enseña unos pocos platos y manda a /carta/
+     o, con los pedidos online, a /pedir/ con ese plato abierto. Misma regla y
+     mismo marcado que favorites()/favHtml() de scripts/lib/pages.mjs (allí sin
+     los botones de pedir: el build estático no admite pedidos); si tocas uno,
+     toca el otro. */
+  function canOrder() { return !!(orderingConfig && orderingConfig.enabled); }
+  var photosMode = 'auto'; // site.menu.photos: auto, always o never
   var NO_PHOTO_CATEGORIES = ['Bebidas', 'Extras'];
-  var completeSections = {};
-  function photoSections(items) {
-    var all = {};
-    items.forEach(function (p) {
-      var cat = p.category || '';
-      if (NO_PHOTO_CATEGORIES.indexOf(cat) !== -1) return;
-      all[cat] = all[cat] !== false && !!p.image;
-    });
-    return all; // categoría → true si todos sus platos tienen foto
-  }
-  // Foto de la fila (miniatura): '' si su sección aún no está completa.
-  function rowSrc(p) {
-    if (photosMode !== 'auto') return mediaSrc(p);
-    return p.image && completeSections[p.category || ''] === true ? p.image : '';
-  }
+  // Sus platos repiten las promociones de la sección #offers.
+  var PROMO_CATEGORY = 'Ofertas';
+  var FAV_COUNT = 6;
+  var FAV_RANK = { Favorita: 0, Nueva: 1 };
 
-  /* Mismo algoritmo que el slug() de scripts/lib/pages.mjs — duplicado a
-     propósito: main.js es un IIFE vanilla sin imports y /carta/ se genera en
-     Node. Los ids de ancla de las dos vistas tienen que coincidir, así que si
-     tocas uno, toca el otro. */
+  // Mismo algoritmo que el slug() de scripts/lib/pages.mjs: son las anclas de /carta/.
   function slug(value) {
     return String(value)
       .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
+      .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
   }
-
-  /* El tag repite el título de su categoría en 27 de los 30 platos que lo
-     llevan ("Clásica" bajo "Pizzas Clásicas"). Sobre la foto ese badge era
-     decoración; sin foto es una etiqueta de más encima del nombre. Solo
-     sobrevive el que informa de algo que la categoría no dice ("Solo
-     recogida"). */
-  function tagAddsInfo(p) {
-    if (!p.tag) return false;
-    return slug(p.category || '').indexOf(slug(p.tag)) === -1;
-  }
-
-  /* Categorías largas: se pintan enteras, pero plegadas a COLLAPSE_TO platos
-     hasta que alguien pulse el botón. Con la carta actual solo alcanza a
-     Clásicas (14) y Especiales (13), que entre las dos son casi la mitad del
-     scroll de la sección. El recorte es visual (CSS), no del DOM: lo que se
-     pliega sigue ahí para Ctrl+F y para el filtro de alérgenos.
-     Cuántos platos quedan a la vista se decide aquí y solo aquí: el render
-     marca los sobrantes con .menu-card--overflow y el CSS se limita a
-     ocultarlos mientras el grupo esté plegado. */
-  var COLLAPSE_OVER = 8;
-  var COLLAPSE_TO = 6;
-
-  /* The carta carries an "Ofertas" category whose cards repeat, word for word,
-     the promos already published in the #offers section. #offers is the
-     canonical one: it has its own heading, an intro and a photo per promo,
-     while these cards exist only to be added to the cart. So they earn their
-     place in the carta only while ordering is on; with it off they are dead
-     copy competing with #offers for the same words on the same page. The items
-     stay in menu.json either way, so turning ordering back on brings them back. */
-  var PROMO_CATEGORY = 'Ofertas';
-  function isDuplicatePromo(p) {
-    return (p.category || '') === PROMO_CATEGORY &&
-      !(orderingConfig && orderingConfig.enabled);
-  }
-
-  // Compact price for the card face: fixed → exact; tier/sizes (many prices)
-  // → "Desde X" so the multi-size line never blows up the card. The full
-  // breakdown lives in the "Ver más" modal via priceDisplay().
-  function priceShort(p) {
+  function priceFrom(p) {
     var pricing = p.pricing || {};
-    var sizes = null;
-    if (pricing.mode === 'tier') {
-      var tier = orderingConfig && orderingConfig.tiers && orderingConfig.tiers[pricing.tierId];
-      sizes = tier && tier.sizes;
-    } else if (pricing.mode === 'sizes') {
-      sizes = pricing.sizes;
-    }
+    var tier = ((orderingConfig && orderingConfig.tiers) || {})[pricing.tierId];
+    var sizes = pricing.mode === 'tier' ? tier && tier.sizes : pricing.mode === 'sizes' ? pricing.sizes : null;
     if (sizes && sizes.length) {
-      var min = Math.min.apply(null, sizes.map(function (s) { return Number(s.price); }));
-      return 'Desde ' + formatPrice(min);
+      return 'desde ' + formatPrice(Math.min.apply(null, sizes.map(function (s) { return Number(s.price); })));
     }
     return p.price != null ? formatPrice(p.price) : '';
   }
-
-  function badge(p, extraClass) {
-    return '<span class="menu-card-badge' + (extraClass ? ' ' + extraClass : '') + '"' +
-      (p.tagColor ? ' style="background:' + esc(p.tagColor) + '"' : '') +
-      '>' + esc(p.tag) + '</span>';
-  }
-
-  /* alt de la foto del plato. El nombre ya es el encabezado de al lado, así que
-     repetirlo solo es ruido para un lector de pantalla: el alt describe lo que
-     se ve (imageAlt, revisado en el panel) y, sin él, la foto es decorativa. */
-  function photoAlt(p) {
-    return p.imageAlt || '';
-  }
-
-  /* Miniatura cuadrada de la fila. width/height y el aspect-ratio del CSS
-     reservan el hueco antes de que llegue la foto (sin saltos de página); lazy
-     porque la carta queda por debajo del hero. La
-     pulsa quien usa ratón o dedo para abrir el detalle; con teclado ese mismo
-     detalle lo abre el botón "Detalles", así que la foto no suma otra parada
-     de tabulador. */
-  function thumb(p, src) {
-    var set = p.imageThumb && src === p.image
-      ? ' srcset="' + esc(p.imageThumb) + ' 240w, ' + esc(p.image) + ' 960w" sizes="104px"'
-      : '';
-    return '<div class="menu-card-thumb" data-detail-id="' + esc(p.id) + '">' +
-      '<img src="' + esc(p.imageThumb || src) + '"' + set + ' alt="' + esc(photoAlt(p)) + '"' +
-        ' width="240" height="240" decoding="async" loading="lazy">' +
-    '</div>';
-  }
-
-  function renderMenuItem(p, overflow) {
-    var canOrder = orderingConfig && orderingConfig.enabled && isOrderable(p);
-    var priceStr = priceShort(p);
-    var src = rowSrc(p);
-    /* La descripción cabe entera en la fila (la más larga son 94 caracteres):
-       el detalle vale la pena por la foto grande (también la de un plato cuya
-       sección aún no enseña miniaturas), los alérgenos o el desglose de tallas
-       que "Desde X" resume. */
-    var photo = mediaSrc(p);
-    var hasDetail = !!((photo && photo !== MENU_PLACEHOLDER) || allergensAndTraces(p).length ||
-      priceDisplay(p) !== priceStr);
-    return '<article class="menu-card menu-card--flat' + (src ? ' menu-card--thumb' : '') +
-      (overflow ? ' menu-card--overflow' : '') + '">' +
-      '<div class="menu-card-body">' +
-        '<h4 class="menu-card-name">' + esc(p.name) +
-          (tagAddsInfo(p) ? ' ' + badge(p, 'menu-card-badge--inline') : '') +
-        '</h4>' +
-        (p.description ? '<p class="menu-card-desc">' + esc(p.description) + '</p>' : '') +
-        (hasDetail
-          ? '<button type="button" class="menu-card-more" data-detail-id="' + esc(p.id) + '">Detalles</button>'
-          : '') +
-      '</div>' +
-      '<div class="menu-card-foot">' +
-        (priceStr ? '<span class="menu-card-price">' + esc(priceStr) + '</span>' : '<span></span>') +
-        (canOrder
-          ? '<button type="button" class="btn btn-primary btn-add-item" data-item-id="' +
-            esc(p.id) + '">Pedir</button>'
-          : '') +
-      '</div>' +
-      (src ? thumb(p, src) : '') +
-    '</article>';
-  }
-
-  function renderMenu(items) {
-    var wrap = $('#menu-cards');
-    var visible = items.filter(function (p) { return p.active !== false; })
-      .filter(function (p) { return !isDuplicatePromo(p); })
-      .filter(passesAllergenFilter);
-    if (!visible.length) {
-      wrap.innerHTML = '<p class="menu-empty">Ninguna pizza cumple ese filtro. ' +
-        'Llámanos y te la preparamos a medida.</p>';
-      return;
-    }
-    /* Siempre filas: la foto va en miniatura a la derecha, así que un plato sin
-       foto es la misma fila sin ella y una sección a medio fotografiar no se
-       descuadra (decisión de socios, 2026-11-17). */
-    var groups = groupByCategory(visible);
-    wrap.classList.add('menu-cards--flat');
-    // Completa o no según la carta entera, no lo que deja el filtro de alérgenos:
-    // filtrar no puede hacer aparecer ni desaparecer miniaturas.
-    completeSections = photoSections(items.filter(function (p) {
-      return p.active !== false && !isDuplicatePromo(p);
-    }));
-    wrap.innerHTML = groups.map(function (group) {
-      var id = group.category ? slug(group.category) : '';
-      // El conteo del botón sale de los platos que quedan tras el filtro de
-      // alérgenos, no de los que hay en menu.json.
-      var collapsible = !!id && group.items.length > COLLAPSE_OVER;
-      var gridId = 'menu-grid-' + id;
-      return '<div class="menu-cat-group' + (collapsible ? ' is-collapsed' : '') + '"' +
-        (id ? ' id="cat-' + esc(id) + '"' : '') + '>' +
-        (group.category
-          ? '<h3 class="menu-category-title">' + esc(group.category) + '</h3>'
-          : '') +
-        tierLine(group.items) +
-        '<div class="menu-grid"' + (collapsible ? ' id="' + esc(gridId) + '"' : '') + '>' +
-          group.items.map(function (p, i) {
-            return renderMenuItem(p, collapsible && i >= COLLAPSE_TO);
-          }).join('') +
-        '</div>' +
-        (collapsible
-          ? '<button type="button" class="menu-cat-toggle" aria-expanded="false"' +
-            ' aria-controls="' + esc(gridId) + '" data-cat-toggle="' + esc(id) + '">' +
-            'Ver ' + group.items.length + ' de ' + esc(group.category) + '</button>'
-          : '') +
-      '</div>';
-    }).join('');
-    renderJumpNav(groups);
-  }
-
-  /* Carrusel "Así salen del horno": las fotos de los platos cuya sección aún no
-     enseña miniaturas. Sin reproducción automática (nada se mueve solo); se
-     pasa deslizando, con las flechas del teclado sobre la pista o con los
-     botones, que pone y mantiene ui.js (también en /carta/), con el contador
-     "3 de 21". El nombre de cada foto es un botón que abre su detalle (tocar la
-     foto también); ui.js deja en el orden del tabulador solo los que se ven. */
-  function renderDishCarousel(items) {
-    var box = $('#dish-carousel');
-    if (!box) return;
-    var slides = photosMode === 'never' ? [] : items.filter(function (p) {
-      // Mismo filtro de alérgenos que la lista: con «Sin gluten» marcado no
-      // puede seguir enseñando fotos de platos con gluten.
-      return passesAllergenFilter(p) && p.active !== false && !isDuplicatePromo(p) && p.image &&
-        NO_PHOTO_CATEGORIES.indexOf(p.category || '') === -1 &&
-        completeSections[p.category || ''] !== true;
-    });
-    if (!slides.length) { box.hidden = true; box.innerHTML = ''; return; }
-    box.innerHTML = carouselHtml(slides);
-    box.hidden = false;
-  }
-
-  /* Mismo marcado que dishCarousel() de scripts/lib/pages.mjs (/carta/). */
-  function carouselHtml(slides) {
-    return '<div class="dish-carousel-head">' +
-        '<h3 class="dish-carousel-title" id="dish-carousel-title">Así salen del horno</h3>' +
-        '<div class="dish-carousel-nav">' +
-          '<span class="dish-carousel-count" data-carousel-count aria-hidden="true"></span>' +
-          '<button type="button" class="dish-carousel-btn" data-carousel-prev aria-label="Fotos anteriores">&lsaquo;</button>' +
-          '<button type="button" class="dish-carousel-btn" data-carousel-next aria-label="Más fotos">&rsaquo;</button>' +
-        '</div>' +
-      '</div>' +
-      '<p class="visually-hidden" data-carousel-status aria-live="polite"></p>' +
-      '<ul class="dish-carousel-track" data-carousel tabindex="0" ' +
-        'aria-label="Fotos de nuestros platos: ' + slides.length + '. Desliza o usa las flechas para ver más">' +
-      slides.map(function (p) {
-        var set = p.imageThumb
-          ? ' srcset="' + esc(p.imageThumb) + ' 240w, ' + esc(p.image) + ' 960w" sizes="(min-width: 960px) 25vw, (min-width: 600px) 50vw, 100vw"'
-          : '';
-        return '<li class="dish-carousel-slide" data-detail-id="' + esc(p.id) + '">' +
-          '<figure>' +
-            '<img src="' + esc(p.image) + '"' + set + ' alt="' + esc(p.imageAlt || '') + '" width="960" height="960" loading="lazy" decoding="async">' +
-            '<figcaption><button type="button" class="dish-carousel-name" data-detail-id="' + esc(p.id) + '">' + esc(p.name) + '</button>' +
-              '<span class="dish-carousel-cat">' + esc(p.category || '') + '</span></figcaption>' +
-          '</figure>' +
-        '</li>';
-      }).join('') +
-      '</ul>';
-  }
-
-  /* Atajos a cada categoría. Anclan, no filtran: la fila de arriba
-     (#allergen-filters) ya filtra, y dos filas de píldoras que filtran a la vez
-     —una excluyendo, otra incluyendo— dan estados combinados que nadie razona.
-     Son <a href="#cat-…">, no <button aria-pressed>, así que la diferencia la
-     lleva la semántica y no hay que explicarla con copy. Los ids de ancla son
-     los mismos que emite /carta/, así que /#cat-pizzas-clasicas vale en las dos
-     vistas. */
-  function renderJumpNav(groups) {
-    var nav = $('#menu-jump');
-    if (!nav) return;
-    var named = groups.filter(function (g) { return !!g.category; });
-    // Con una o dos categorías el atajo no ahorra nada: es una fila de ruido.
-    if (named.length < 3) { nav.hidden = true; nav.innerHTML = ''; return; }
-    nav.innerHTML = '<span class="menu-jump-label">Ir a</span>' +
-      '<div class="menu-jump-track">' +
-      named.map(function (g) {
-        return '<a class="jump-link" href="#cat-' + esc(slug(g.category)) + '">' +
-          esc(g.category) + '</a>';
-      }).join('') +
-      '</div>';
-    nav.hidden = false;
-  }
-
-  /* ── "Ver más" detail modal (reuses the shared .modal-overlay skeleton) ── */
-  var detailOverlay = null;
-  var detailReturnFocus = null;
-  function ensureDetailModal() {
-    if (detailOverlay) return;
-    document.body.insertAdjacentHTML('beforeend',
-      '<div class="modal-overlay menu-detail-overlay" id="vv-detail-overlay">' +
-        '<div class="modal menu-detail" role="dialog" aria-modal="true" aria-labelledby="vv-detail-title">' +
-          '<button type="button" class="modal-close menu-detail-close" id="vv-detail-close" aria-label="Cerrar">&times;</button>' +
-          '<div class="modal-body" id="vv-detail-body"></div>' +
-        '</div>' +
-      '</div>');
-    detailOverlay = $('#vv-detail-overlay');
-    $('#vv-detail-close').addEventListener('click', closeDetail);
-    detailOverlay.addEventListener('click', function (e) { if (e.target === detailOverlay) closeDetail(); });
-    document.addEventListener('keydown', function (e) {
-      if (!detailOverlay.classList.contains('open')) return;
-      if (e.key === 'Escape') { closeDetail(); return; }
-      // Tab no sale del diálogo mientras está abierto (aria-modal lo promete).
-      if (e.key !== 'Tab') return;
-      var focusables = detailOverlay.querySelectorAll('button, [href], [tabindex]:not([tabindex="-1"])');
-      if (!focusables.length) return;
-      var first = focusables[0];
-      var last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    });
-    // The "Pedir" button inside the detail modal is a .btn-add-item, so cart.js
-    // opens the add-to-cart modal for it; we just close the detail modal first.
-    detailOverlay.addEventListener('click', function (e) {
-      if (e.target.closest && e.target.closest('.btn-add-item')) closeDetail();
-    });
-  }
-  function closeDetail() {
-    if (!detailOverlay) return;
-    detailOverlay.classList.remove('open');
-    document.body.classList.remove('cart-scroll-lock');
-    // Devuelve el foco a lo que abrió el detalle, para no perder el sitio.
-    if (detailReturnFocus && document.contains(detailReturnFocus)) detailReturnFocus.focus();
-    detailReturnFocus = null;
-  }
-  function openDetail(id) {
-    var p = (VV.menuItems || []).filter(function (x) { return x.id === id; })[0];
-    if (!p) return;
-    ensureDetailModal();
-    var canOrder = orderingConfig && orderingConfig.enabled && isOrderable(p);
-    var priceStr = priceDisplay(p);
-    var src = mediaSrc(p);
-    /* Aquí el tag se pinta siempre que exista: el modal no lleva el título de
-       la categoría encima, así que nunca es una repetición de él. */
-    var tag = p.tag ? badge(p, src ? '' : 'menu-card-badge--inline') : '';
-    $('#vv-detail-body').innerHTML =
-      (src
-        ? '<div class="menu-detail-media">' +
-            '<img src="' + esc(src) + '" alt="' + esc(photoAlt(p)) + '" width="960" height="960">' + tag +
-          '</div>'
-        : '') +
-      '<h2 class="modal-title" id="vv-detail-title">' + esc(p.name) + '</h2>' +
-      (src ? '' : (tag ? '<p class="menu-detail-tags">' + tag + '</p>' : '')) +
-      (p.description ? '<p class="menu-detail-desc">' + esc(p.description) + '</p>' : '') +
-      (priceStr
-        ? '<p class="menu-detail-price' + (priceStr.indexOf('·') !== -1 ? ' menu-price--multi' : '') +
-          '">' + esc(priceStr) + '</p>'
-        : '') +
-      ((p.allergens && p.allergens.length)
-        ? '<p class="menu-alerg"><strong>Alérgenos:</strong> ' + p.allergens.map(esc).join(', ') + '</p>'
-        : '') +
-      ((p.traces && p.traces.length)
-        ? '<p class="menu-alerg"><strong>Puede contener trazas de:</strong> ' + p.traces.map(esc).join(', ') + '</p>'
-        : '') +
-      (canOrder
-        ? '<div class="menu-detail-actions"><button type="button" class="btn btn-primary btn-add-item" ' +
-          'data-item-id="' + esc(p.id) + '">Pedir</button></div>'
-        : '');
-    /* .menu-detail-close va en absolute sobre la foto, con velo oscuro. Sin
-       foto no hay nada debajo que lo justifique: quedaría flotando encima del
-       título, así que el CSS lo devuelve al flujo con esta clase. */
-    $('#vv-detail-overlay').querySelector('.menu-detail')
-      .classList.toggle('menu-detail--flat', !src);
-    detailReturnFocus = document.activeElement;
-    detailOverlay.classList.add('open');
-    document.body.classList.add('cart-scroll-lock');
-    $('#vv-detail-close').focus();
-  }
-  document.addEventListener('click', function (e) {
-    if (!e.target.closest) return;
-    var more = e.target.closest('[data-detail-id]');
-    if (more) { openDetail(more.getAttribute('data-detail-id')); return; }
-    var toggle = e.target.closest('[data-cat-toggle]');
-    if (toggle) toggleCategory(toggle);
-  });
-
-  /* Plegar y desplegar es un cambio de clase, sin volver a pintar: si se
-     re-renderizara, el botón que acaba de pulsarse desaparecería del DOM y el
-     foco se iría al <body>. */
-  function toggleCategory(btn) {
-    var group = btn.closest('.menu-cat-group');
-    if (!group) return;
-    var collapsed = group.classList.toggle('is-collapsed');
-    btn.setAttribute('aria-expanded', String(!collapsed));
-    var total = group.querySelectorAll('.menu-card').length;
-    var name = group.querySelector('.menu-category-title');
-    btn.textContent = collapsed
-      ? 'Ver ' + total + ' de ' + (name ? name.textContent : 'esta categoría')
-      : 'Mostrar menos';
-  }
-
-  function initAllergenFilters(items) {
-    var all = [];
-    items.forEach(function (p) {
-      allergensAndTraces(p).forEach(function (a) { if (all.indexOf(a) === -1) all.push(a); });
-    });
-    if (!all.length) return;
-    var box = $('#allergen-filters');
-    var chips = $('#allergen-chips');
-    all.forEach(function (a) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'chip';
-      b.setAttribute('aria-pressed', 'false');
-      b.textContent = 'Sin ' + a;
-      b.addEventListener('click', function () {
-        var on = b.getAttribute('aria-pressed') !== 'true';
-        b.setAttribute('aria-pressed', String(on));
-        if (on) excludedAllergens.add(a); else excludedAllergens.delete(a);
-        renderMenu(items);
-        renderDishCarousel(items);
-      });
-      chips.appendChild(b);
-    });
-    box.hidden = false;
-  }
-
-  /* ── Escaparate: seis platos con foto ─────────────────
-     Con los pedidos online apagados la portada no repite la carta: enseña unos
-     pocos platos y manda a /carta/. Misma regla y mismo marcado que
-     favorites()/favHtml() de scripts/lib/pages.mjs; si tocas uno, toca el otro. */
-  var FAV_COUNT = 6;
-  var FAV_RANK = { Favorita: 0, Nueva: 1 };
   function favorites(items) {
     if (photosMode === 'never') return [];
     var rank = function (p) { return p.tag in FAV_RANK ? FAV_RANK[p.tag] : 2; };
     return items.filter(function (p) {
-      return p.active !== false && !isDuplicatePromo(p) && p.image &&
+      return p.active !== false && p.image && !p.addOn && p.category !== PROMO_CATEGORY &&
         NO_PHOTO_CATEGORIES.indexOf(p.category || '') === -1;
     }).sort(function (a, b) { return rank(a) - rank(b); }).slice(0, FAV_COUNT);
   }
+  function orderHref(id) { return '/pedir/?plato=' + encodeURIComponent(id); }
   function favHtml(p) {
-    var price = priceShort(p).replace(/^Desde/, 'desde');
+    var price = priceFrom(p);
     var set = p.imageThumb
       ? ' srcset="' + esc(p.imageThumb) + ' 240w, ' + esc(p.image) + ' 960w" sizes="(max-width: 640px) 45vw, 340px"'
       : '';
-    return '<li><a class="fav" href="/carta/#cat-' + esc(slug(p.category || '')) + '">' +
+    var href = canOrder() ? orderHref(p.id) : '/carta/#cat-' + slug(p.category || '');
+    return '<li><a class="fav" href="' + esc(href) + '">' +
       '<span class="fav-photo"><img src="' + esc(p.image) + '"' + set + ' alt="' + esc(p.imageAlt || '') +
         '" width="960" height="960" loading="lazy" decoding="async">' +
         (p.tag in FAV_RANK ? '<span class="fav-tag">' + esc(p.tag) + '</span>' : '') + '</span>' +
       '<span class="fav-name">' + esc(p.name) + '</span>' +
       (p.description ? '<span class="fav-desc">' + esc(p.description) + '</span>' : '') +
       (price ? '<span class="fav-price">' + esc(price) + '</span>' : '') +
+      (canOrder() ? '<span class="btn btn-primary fav-order">Pedir</span>' : '') +
     '</a></li>';
   }
 
@@ -651,7 +155,6 @@
     var pdf = SITE.menu && SITE.menu.pdf;
     var pdfBox = $('#menu-pdf');
     var favGrid = $('#fav-grid');
-    var ordering = !!(orderingConfig && orderingConfig.enabled);
     // PDF-only: the client uploaded their menu as a PDF; skip the products fetch
     if (mode === 'pdf' && pdf) {
       favGrid.hidden = true;
@@ -666,24 +169,11 @@
     } else {
       pdfBox.hidden = true;
     }
-    favGrid.hidden = ordering;
-    $('#menu-products').hidden = !ordering;
     // El build estático ya trae el escaparate escrito: ni se pide la carta.
-    if (!ordering && favGrid.children.length) return;
+    if (favGrid.children.length) return;
     fetch(apiUrl('menu'))
       .then(function (r) { return r.json(); })
-      .then(function (items) {
-        if (!items.length) return;
-        VV.menuItems = items;
-        if (!ordering) {
-          favGrid.innerHTML = favorites(items).map(favHtml).join('');
-          return;
-        }
-        initAllergenFilters(items);
-        renderMenu(items);
-        renderDishCarousel(items);
-        document.dispatchEvent(new CustomEvent('vv:menu-ready'));
-      })
+      .then(function (items) { favGrid.innerHTML = favorites(items).map(favHtml).join(''); })
       .catch(function () { /* API unavailable: section keeps its default message */ });
   }
 
@@ -786,6 +276,9 @@
             '<div class="offer-body">' +
               '<h3>' + priceMarked(o.title) + '</h3>' +
               (o.description ? '<p>' + esc(o.description) + '</p>' : '') +
+              (canOrder() && o.itemId
+                ? '<a class="btn btn-primary offer-order" href="' + esc(orderHref(o.itemId)) + '" aria-label="Pedir: ' + esc(o.title) + '">Pedir</a>'
+                : '') +
             '</div>' +
           '</article>';
         }).join('');
@@ -847,6 +340,17 @@
       .catch(function () {});
   }
 
+  /* Lo que se elige en el hero («A domicilio» o «Para recoger») llega puesto a
+     /pedir/ (cart.js lee vv_mode). Solo si alguien lo cambia. */
+  function rememberMode() {
+    if (!canOrder()) return;
+    ['delivery', 'pickup'].forEach(function (mode) {
+      $(mode === 'pickup' ? '#modo-recoger' : '#modo-domicilio').addEventListener('change', function () {
+        try { localStorage.setItem('vv_mode', mode); } catch (e) { /* storage blocked */ }
+      });
+    });
+  }
+
   /* ── Gastos de envío (ordering.json → delivery) ─────── */
   function applyDelivery(cfg) {
     var d = (cfg && cfg.delivery) || {};
@@ -869,8 +373,8 @@
 
   /* ── Init ─────────────────────────────────────────────
      /api/ordering/config is requested up front, alongside /api/site,
-     rather than chained after it — the menu render needs both before
-     it can decide what's orderable, but neither fetch depends on the
+     rather than chained after it — the sections need both before they
+     can decide whether to offer ordering, but neither fetch depends on the
      other so there is no reason to serialize them. ── */
   var sitePromise = fetch(apiUrl('site')).then(function (r) { return r.json(); }).catch(function () { return {}; });
   var orderingConfigPromise = fetch(apiUrl('ordering/config'))
@@ -881,7 +385,7 @@
 
   Promise.all([sitePromise, orderingConfigPromise]).then(function (results) {
     orderingConfig = results[1];
-    VV.orderingConfig = orderingConfig;
+    rememberMode();
     applyDelivery(orderingConfig);
     loadMenu();
     loadMonthlySpecial();

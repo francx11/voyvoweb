@@ -1,5 +1,5 @@
 // What the page adds to an order: the key that makes it safe to repeat and the
-// solved challenge (public/js/cart.js does the same in the browser).
+// solved challenge (public/js/checkout.js does the same in the browser).
 const crypto = require('node:crypto');
 
 function solve({ challenge, bits }) {

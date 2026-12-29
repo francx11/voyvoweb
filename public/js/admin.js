@@ -424,7 +424,7 @@
   function sizeRowHtml(s) {
     s = s || {};
     return `
-      <div class="size-row" style="display:flex;gap:0.5rem;margin-bottom:0.5rem;align-items:center">
+      <div class="size-row" data-size-id="${esc(s.id || '')}" data-add-on="${s.addOn ? '1' : ''}" style="display:flex;gap:0.5rem;margin-bottom:0.5rem;align-items:center">
         <input type="text" class="size-label mini-input" placeholder="Etiqueta (ej. Familiar 40cm)" value="${esc(s.label || '')}" style="flex:2">
         <input type="number" class="size-price mini-input" placeholder="Precio" min="0" step="0.10" value="${s.price != null ? s.price : ''}" style="flex:1">
         <select class="size-fulfillment mini-input" style="flex:1">
@@ -447,6 +447,9 @@
   function getSizesFromForm() {
     return [...$('item-sizes-rows').querySelectorAll('.size-row')]
       .map((row) => ({
+        // Not on screen: the till knows each size by its id.
+        id: row.dataset.sizeId || undefined,
+        addOn: row.dataset.addOn ? true : undefined,
         label: row.querySelector('.size-label').value.trim(),
         price: row.querySelector('.size-price').value,
         fulfillment: row.querySelector('.size-fulfillment').value || undefined,

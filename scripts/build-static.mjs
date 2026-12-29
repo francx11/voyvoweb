@@ -6,8 +6,8 @@
  * GET to dist/api/<name>.json, so the shipped HTML/CSS/JS is byte-identical
  * to what the Node deployment serves and the two can never drift.
  *
- * What is left out: the admin panel and the order-status page (both need the
- * API), and online ordering, which is forced off — a static host cannot take
+ * What is left out: the admin panel, the ordering page and the order-status page
+ * (they need the API), and online ordering, which is forced off — a static host cannot take
  * an order. Content changes go through the panel locally, then a rebuild.
  *
  * Usage: pnpm build:static   →   dist/
@@ -113,7 +113,8 @@ async function htmlFiles(dir) {
   return out;
 }
 
-// This site takes no orders: the legal pages must not say it does.
+// This site takes no orders: no page may say it does or link to /pedir/. After
+// every page is written, because the header and the call bar carry both versions.
 async function dropOrderingTexts() {
   for (const file of await htmlFiles(DIST_DIR)) {
     const before = await fs.readFile(file, 'utf-8');
@@ -458,7 +459,6 @@ async function main() {
     server.close();
   }
 
-  await dropOrderingTexts();
   const rewritten = await rewriteHtml();
   if (rewritten) log(`${rewritten} URLs absolutas → ${SITE_DOMAIN}`);
   if (!justEatVisible(await readSnapshot('site')))
@@ -476,6 +476,7 @@ async function main() {
   log(`${redirects} redirecciones de URLs antiguas`);
   await writeHostingFiles();
   log(`CNAME ${SITE_DOMAIN}, robots.txt, sitemap.xml, 404.html, .nojekyll`);
+  await dropOrderingTexts();
   // La última: así cubre también carta/, contacto/ y 404.html, que se acaban
   // de escribir.
   const tracked = await injectAnalytics();

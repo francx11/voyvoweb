@@ -61,3 +61,45 @@ test('every group a dish uses exists', () => {
   for (const g of Object.values(modifierGroups))
     for (const o of g.options) if (o.asks) assert.ok(modifierGroups[o.asks], o.asks);
 });
+
+test('dough, crust and half are asked apart, one of each, and add up', () => {
+  const pizza = (ids, extra) =>
+    priceOrder(
+      [{ itemId: 'pz-margarita', sizeId: 'fam', qty: 1, modifierIds: ids, ...extra }],
+      'delivery'
+    ).items[0].lineTotal;
+  assert.equal(pizza([]), 11.7);
+  assert.equal(pizza(['masa-extrafina', 'borde-queso']), 14.7);
+  assert.equal(pizza(['doble-masa', 'borde-roquefort']), 16.7);
+  const other = menu.find(
+    (p) => p.modifierGroupIds?.includes('pizza-mitad') && p.id !== 'pz-margarita'
+  );
+  assert.equal(pizza(['borde-cheddar', 'mitad'], { halfItemId: other.id }), 15.7);
+  assert.throws(() => pizza(['borde-queso', 'borde-cheddar']), /Demasiadas/);
+  assert.throws(() => pizza(['doble-masa', 'masa-extrafina']), /Demasiadas/);
+});
+
+test('a taco can be gratinated and carry a sauce on top', () => {
+  const taco = menu.find((p) => p.category === 'Tacos Franceses');
+  const { total } = price(taco.id, ['gratina-taco', 'encima-barbacoa']);
+  assert.equal(total, Math.round((taco.price + 2.5) * 100) / 100);
+});
+
+test('the extras are chosen inside their dish; only the sauce jar is sold loose', () => {
+  for (const p of menu.filter((x) => x.category === 'Extras' && x.id !== 'extra-salsa-extra')) {
+    assert.ok(p.addOn, p.id);
+  }
+  const sauce = menu.find((p) => p.id === 'extra-salsa-extra');
+  const [onTop, jar] = sauce.pricing.sizes;
+  assert.throws(() => price(sauce.id, [], onTop.id), /no suelto/);
+  assert.equal(price(sauce.id, ['salsa-barbacoa'], jar.id).total, 0.7);
+});
+
+test('suggestions and offer buttons point to things that can be ordered', () => {
+  const { suggestions } = JSON.parse(fs.readFileSync(real('ordering.json'), 'utf8'));
+  const offers = JSON.parse(fs.readFileSync(real('offers.json'), 'utf8')).items;
+  for (const id of [...suggestions, ...offers.map((o) => o.itemId)]) {
+    const dish = menu.find((p) => p.id === id);
+    assert.ok(dish && dish.active !== false && !dish.addOn, id);
+  }
+});

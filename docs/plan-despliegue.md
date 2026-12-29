@@ -96,9 +96,8 @@ se contaría dos veces.
 
 ## Antes de aceptar el primer pedido real
 
-- [ ] `/carta/`, `/contacto/` y las demás páginas de `scripts/lib/pages.mjs` solo existen en el
-      export estático: el servidor Node devuelve 404. No mover el DNS sin resolverlo (servir también
-      esas páginas, o dejar la web estática y poner los pedidos en un subdominio).
+- [x] `/carta/`, `/contacto/` y `/a-domicilio/` también las sirve el servidor Node
+      (`src/routes/pages.js`), con los mismos datos que el export estático.
 - [ ] `data/ordering.json` tiene `forceOpen: true`: aceptaría pedidos con el local cerrado.
 - [ ] Mínimo y envío por zona: hoy se cobra lo mismo en todas (`zoneTerms` no se aplica).
 - [ ] Protección de datos: lo pendiente está en [seguridad-pedidos.md](seguridad-pedidos.md).
@@ -107,7 +106,8 @@ se contaría dos veces.
 - [ ] En la caja del local, Ajustes › Negocio › Políticas y ofertas › «Añadir las de fábrica» y Guardar: una
       caja ya instalada no recibe sola las ofertas nuevas, y sin ellas suma más que la web.
 - [x] Las ofertas de pizzas (familiar a 10 €, a 12 € y 3 por 18 €) se aplican solas al recoger, como en la caja. Reglas en `ordering.json` › `offers`; precio y nombre, los de su ficha en `menu.json`. Si cambian aquí, cambiarlas también en la caja.
-- [ ] Sus fichas se siguen pudiendo pedir, pero tienen que preguntar qué pizzas son en vez de dejarlo a las notas (va en el rediseño).
+- [x] La ficha de cada oferta pregunta qué pizzas son y mete en el pedido las pizzas de verdad, con su tamaño.
+- [ ] En la caja, dar código a los extras nuevos (`tenants/voy-volando/web.json`): `borde-cheddar`, `borde-roquefort`, `gratina-taco` y las salsas `encima-*`. Sin código entran con el nombre y el precio de la web y la caja avisa.
 - [x] «Churrillos a 2 € con una familiar» se aplica sola en la web y en la caja: uno por cada familiar, también a domicilio.
 
 ## Control de pedidos falsos

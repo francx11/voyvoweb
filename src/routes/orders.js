@@ -166,7 +166,7 @@ router.post('/', async (req, res, next) => {
               fulfillment,
               items: pricing.items,
               total: pricing.total,
-              // Hidden field no person can see or fill (cart.js).
+              // Hidden field no person can see or fill (checkout.js).
               looksAutomated: Boolean(req.body.website),
             },
             orders.listOrders()

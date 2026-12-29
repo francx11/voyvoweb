@@ -341,3 +341,14 @@ test('/a-domicilio/ lista las zonas, el envío y el horario de los datos', () =>
     assert.ok(!page.includes(frase), `dice "${frase}"`);
   }
 });
+
+test('sin pedidos online no queda rastro de /pedir/ en lo publicado', () => {
+  for (const file of ['pedir/index.html', 'js/pedir.js', 'js/cart.js', 'js/checkout.js']) {
+    assert.ok(!fs.existsSync(path.join(OUT, file)), file);
+  }
+  for (const page of ['', 'carta', 'contacto', 'a-domicilio', 'aviso-legal', 'privacidad']) {
+    const html = fs.readFileSync(path.join(OUT, page, 'index.html'), 'utf-8');
+    assert.ok(!/\/pedir\/|Pedir online|pedidos:(si|no)/.test(html), page || 'portada');
+    assert.ok(html.includes('Llamar y pedir'), `${page || 'portada'}: sin la barra de llamar`);
+  }
+});

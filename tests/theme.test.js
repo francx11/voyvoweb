@@ -15,7 +15,10 @@ const contrast = require('../src/lib/contrast');
 const theme = require('../src/services/theme-store');
 
 const ROOT = path.join(__dirname, '..');
-const MAIN_CSS = fs.readFileSync(path.join(ROOT, 'public/css/main.css'), 'utf-8');
+// pedir.css goes on top of main.css and follows the same rules.
+const MAIN_CSS = ['main.css', 'pedir.css']
+  .map((f) => fs.readFileSync(path.join(ROOT, 'public/css', f), 'utf-8'))
+  .join('\n');
 
 // Tokens main.css defines for itself (geometry and fonts); everything else it
 // references has to come from theme.css.

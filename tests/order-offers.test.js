@@ -48,7 +48,7 @@ test('large pizzas: every unit, specials, half and half, extras apart, no gourme
   const half = (halfItemId) => ({ modifierIds: ['mitad'], halfItemId });
   assert.equal(total([line(classic, 'fam', half(otherClassic))]), 11);
   assert.equal(total([line(special, 'fam', half(otherSpecial))]), 13.5);
-  assert.equal(total([line(classic, 'fam', { modifierIds: ['borde-cheddar-roquefort'] })]), 13);
+  assert.equal(total([line(classic, 'fam', { modifierIds: ['borde-cheddar'] })]), 13);
 });
 
 test('three small ones for 18 €, with one special at most', () => {

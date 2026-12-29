@@ -63,99 +63,92 @@
     }
   },
   "modifierGroups": {
-    "pizza-mods": {
-      "label": "Personaliza tu pizza",
+    "pizza-masa": {
+      "label": "Masa",
       "required": false,
-      "maxSelect": 3,
+      "none": "Normal",
+      "maxSelect": 1,
       "options": [
-        {
-          "id": "mitad",
-          "label": "Mitad y mitad",
-          "price": 1
-        },
-        {
-          "id": "doble-masa",
-          "label": "Doble de masa",
-          "price": 2
-        },
         {
           "id": "masa-extrafina",
           "label": "Masa extrafina",
           "price": 1
         },
         {
+          "id": "doble-masa",
+          "label": "Doble de masa",
+          "price": 2
+        }
+      ]
+    },
+    "pizza-borde": {
+      "label": "Borde",
+      "required": false,
+      "none": "Sin relleno",
+      "maxSelect": 1,
+      "options": [
+        {
           "id": "borde-queso",
-          "label": "Bordes de queso",
+          "label": "Borde de queso",
           "price": 2
         },
         {
-          "id": "borde-cheddar-roquefort",
-          "label": "Bordes de cheddar o roquefort",
+          "id": "borde-cheddar",
+          "label": "Borde de cheddar",
+          "price": 3
+        },
+        {
+          "id": "borde-roquefort",
+          "label": "Borde de roquefort",
           "price": 3
         }
       ]
     },
-    "pizza-mods-especial": {
-      "label": "Personaliza tu pizza",
+    "pizza-mitad": {
+      "label": "¿Mitad y mitad?",
       "required": false,
-      "maxSelect": 3,
+      "maxSelect": 1,
       "options": [
         {
           "id": "mitad",
-          "label": "Mitad y mitad",
+          "label": "Quiero otra pizza en la mitad",
+          "price": 1
+        }
+      ]
+    },
+    "pizza-mitad-especial": {
+      "label": "¿Mitad y mitad?",
+      "required": false,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "mitad",
+          "label": "Quiero otra pizza en la mitad",
           "price": 1.5
-        },
-        {
-          "id": "doble-masa",
-          "label": "Doble de masa",
-          "price": 2
-        },
-        {
-          "id": "masa-extrafina",
-          "label": "Masa extrafina",
-          "price": 1
-        },
-        {
-          "id": "borde-queso",
-          "label": "Bordes de queso",
-          "price": 2
-        },
-        {
-          "id": "borde-cheddar-roquefort",
-          "label": "Bordes de cheddar o roquefort",
-          "price": 3
         }
       ]
     },
-    "pizza-mods-gourmet": {
-      "label": "Personaliza tu pizza",
+    "pizza-mitad-gourmet": {
+      "label": "¿Mitad y mitad?",
       "required": false,
-      "maxSelect": 3,
+      "maxSelect": 1,
       "options": [
         {
           "id": "mitad",
-          "label": "Mitad y mitad",
+          "label": "Quiero otra pizza en la mitad",
           "price": 2
-        },
+        }
+      ]
+    },
+    "taco-gratinado": {
+      "label": "¿Lo gratinamos?",
+      "required": false,
+      "maxSelect": 1,
+      "options": [
         {
-          "id": "doble-masa",
-          "label": "Doble de masa",
+          "id": "gratina-taco",
+          "label": "Gratina tu taco",
           "price": 2
-        },
-        {
-          "id": "masa-extrafina",
-          "label": "Masa extrafina",
-          "price": 1
-        },
-        {
-          "id": "borde-queso",
-          "label": "Bordes de queso",
-          "price": 2
-        },
-        {
-          "id": "borde-cheddar-roquefort",
-          "label": "Bordes de cheddar o roquefort",
-          "price": 3
         }
       ]
     },
@@ -337,6 +330,54 @@
           "asks": "bebida-lata"
         }
       ]
+    },
+    "salsa-encima": {
+      "label": "¿Salsa por encima?",
+      "required": false,
+      "none": "Sin salsa por encima",
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "encima-barbacoa",
+          "label": "Salsa barbacoa por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-miel-mostaza",
+          "label": "Salsa miel y mostaza por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-yogurt",
+          "label": "Salsa yogurt por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-picante",
+          "label": "Salsa picante por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-cheddar",
+          "label": "Salsa cheddar por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-burger",
+          "label": "Salsa burger por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-gaucha",
+          "label": "Salsa gaucha por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-mayonesa",
+          "label": "Salsa mayonesa por encima",
+          "price": 0.5
+        }
+      ]
     }
   },
   "offers": [
@@ -457,5 +498,10 @@
   },
   "holidayDates": [],
   "closedDates": [],
-  "forceOpen": true
+  "forceOpen": true,
+  "suggestions": [
+    "pic-pizza-de-ajo",
+    "pic-croquetas-jamon-serrano",
+    "patatas-fritas"
+  ]
 }

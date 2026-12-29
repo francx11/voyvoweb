@@ -169,5 +169,12 @@ module.exports = {
     'css/admin.css',
     'js/admin.js',
     'js/order-status.js',
+    'pedir',
+    'pedir/index.html',
+    'css/pedir.css',
+    'js/pedir.js',
+    'js/cart.js',
+    'js/checkout.js',
+    'js/order-offers.js',
   ],
 };

@@ -66,7 +66,7 @@ function createApp() {
   app.get('/admin', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
   app.get('/admin.html', (_req, res) => res.redirect(301, '/admin'));
 
-  app.use(require('./routes/legal-pages'));
+  app.use(require('./routes/pages'));
   app.use(express.static(PUBLIC_DIR)); // only public/ — never data/ or src/
 
   app.use('/api', require('./routes/auth'));

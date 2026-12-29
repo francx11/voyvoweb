@@ -27,8 +27,8 @@
     cancelled: { d: 'Pedido cancelado', p: 'Pedido cancelado' },
   };
   var STEPS = {
-    d: ['Enviado', 'En cocina', 'En camino', 'Entregado'],
-    p: ['Enviado', 'En cocina', 'Listo', 'Recogido'],
+    d: ['Pedido recibido', 'En cocina', 'De camino', 'Entregado'],
+    p: ['Pedido recibido', 'En cocina', 'Listo', 'Recogido'],
   };
   var STEP_OF = { pending_payment: 0, to_confirm: 0, confirmed: 1, preparing: 1, ready: 2, out_for_delivery: 2, delivered: 3 };
   // Phone and address as the footer shows them, not written down here again.
@@ -39,34 +39,46 @@
   var phone = onPage('.js-phone');
   var PHONE_LINK = '<a href="tel:' + phone.replace(/\D/g, '') + '">' + esc(phone) + '</a>';
   // Statuses reached once payment/confirmation has gone through: the
-  // customer's cart is spent and should be emptied (mirrors what cart.js
+  // customer's cart is spent and should be emptied (mirrors what checkout.js
   // already does immediately for pay-on-receipt orders).
   var POST_PAYMENT_STATUSES = ['to_confirm', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered'];
   // Nothing left to wait for: the page stops asking the server.
   var FINAL_STATUSES = ['delivered', 'expired', 'cancelled'];
   var ACTIVE_POLL_MS = 15000;
 
-  function fulfillmentLabel(type) {
-    return type === 'delivery' ? 'A domicilio' : 'Para recoger en ' + onPage('.js-address');
-  }
-
+  // [what the customer has to know, the detail]
   function paymentLabel(order) {
     if (order.paymentMethod !== 'stripe') {
-      var place = order.fulfillmentType === 'delivery' ? 'en la puerta' : 'en el local';
-      if (order.payAtDoor === 'card') return 'Pagas con tarjeta ' + place;
-      return 'Pagas en efectivo ' + place + (order.cashWith ? ' (llevamos cambio de ' + order.cashWith + ' €)' : '');
+      var place = order.fulfillmentType === 'delivery' ? 'En la puerta' : 'En el local';
+      return ['Pagas ' + formatPrice(order.total) + (order.payAtDoor === 'card' ? ' con tarjeta' : ' en efectivo'),
+        order.cashWith ? 'Llevamos cambio de ' + order.cashWith + ' €' : place];
     }
-    if (order.paymentStatus === 'paid') return 'Pagado con tarjeta';
-    if (order.paymentStatus === 'refunded') return 'Pago devuelto a tu tarjeta';
-    return 'Pago con tarjeta sin completar';
+    if (order.paymentStatus === 'paid') return ['Pagado con tarjeta', formatPrice(order.total)];
+    if (order.paymentStatus === 'refunded') return ['Pago devuelto a tu tarjeta', formatPrice(order.total)];
+    return ['Pago con tarjeta sin completar', formatPrice(order.total)];
+  }
+
+  function factHtml(title, detail) {
+    return '<p><strong>' + esc(title) + '</strong><small>' + esc(detail) + '</small></p>';
+  }
+  function itemsHtml(order) {
+    var row = function (label, amount, cls) {
+      return '<div' + (cls ? ' class="' + cls + '"' : '') + '><dt>' + esc(label) + '</dt><dd>' + amount + '</dd></div>';
+    };
+    var n = order.items.reduce(function (sum, i) { return sum + i.qty; }, 0);
+    return '<details' + (itemsOpen ? ' open' : '') + ' id="order-items"><summary>' + n + (n === 1 ? ' producto' : ' productos') + '</summary>' +
+      '<ul class="order-items">' + order.items.map(itemLineHtml).join('') + '</ul><dl class="order-sums">' +
+      (order.discounts || []).map(function (d) { return row('Oferta: ' + d.label, '−' + formatPrice(d.amount), 'order-sums-off'); }).join('') +
+      (order.deliveryFee ? row('Envío', formatPrice(order.deliveryFee)) : '') +
+      row('Total', formatPrice(order.total), 'order-sums-total') + '</dl></details>';
   }
 
   function cancelSectionHtml(order) {
     if (!order.cancellable) return '';
-    return '<div class="order-cancel" id="order-cancel-box">' +
-      '<button type="button" class="btn btn-outline order-cancel-btn" id="order-cancel-btn">Cancelar pedido</button>' +
-      '<p class="order-cancel-note">Puedes cancelarlo sin coste hasta que lo aceptemos.</p>' +
-      '<p class="cart-error" id="order-cancel-error" role="alert" hidden></p>' +
+    return '<div id="order-cancel-box">' +
+      '<button type="button" class="btn btn-outline" id="order-cancel-btn">Cancelar pedido</button>' +
+      '<p>Puedes cancelarlo sin coste hasta que lo aceptemos.</p>' +
+      '<p class="order-error" id="order-cancel-error" role="alert" hidden></p>' +
     '</div>';
   }
 
@@ -153,35 +165,35 @@
     }).join('') + '</ol>';
   }
 
+  var itemsOpen = false;
   var lastHtml = '';
   function renderOrder(order, id, token) {
     var kind = order.fulfillmentType === 'delivery' ? 'd' : 'p';
     var label = (STATUS_LABELS[order.status] || {})[kind] || order.status;
+    var pay = paymentLabel(order);
+    var box = document.getElementById('order-box');
+    itemsOpen = !!box.querySelector('#order-items[open]');
     var html =
       '<div class="order-ticket">' +
         '<div class="order-poster section-navy" role="status">' +
-          '<p class="order-code">Pedido ' + esc(order.code) + '</p>' +
-          '<h1 class="order-status-line" id="order-title">' + esc(label) + '</h1>' +
-          timeHtml(order) + helpHtml(order) +
+          '<p class="order-code">Pedido ' + esc(order.code) + '</p>' + timeHtml(order) +
+          '<h1 class="order-status-line" id="order-title">' + esc(label) + '</h1>' + helpHtml(order) +
         '</div>' +
         '<div class="airmail-rule" aria-hidden="true"></div>' +
         stepsHtml(order, kind) +
-        '<div class="order-body">' +
-          '<ul class="order-items">' + order.items.map(itemLineHtml).join('') + '</ul>' +
-          '<dl class="cart-sums">' +
-            (order.discounts || []).map(function (d) {
-              return '<div class="cart-sums-offer"><dt>Oferta: ' + esc(d.label) + '</dt><dd>−' + formatPrice(d.amount) + '</dd></div>';
-            }).join('') +
-            (order.deliveryFee ? '<div><dt>Envío</dt><dd>' + formatPrice(order.deliveryFee) + '</dd></div>' : '') +
-            '<div class="cart-sums-total"><dt>Total</dt><dd>' + formatPrice(order.total) + '</dd></div></dl>' +
-          '<p class="order-meta">' + esc(fulfillmentLabel(order.fulfillmentType)) + ' · ' + esc(paymentLabel(order)) + '</p>' +
+        '<div class="order-facts">' +
+          factHtml(kind === 'd' ? 'A domicilio' : 'Para recoger', kind === 'd' ? 'En la dirección que nos has dado' : onPage('.js-address')) +
+          factHtml(pay[0], pay[1]) + itemsHtml(order) +
+        '</div>' +
+        '<div class="order-end">' +
+          '<a class="btn btn-outline" href="tel:' + phone.replace(/\D/g, '') + '">Llamar · ' + esc(phone) + '</a>' +
           cancelSectionHtml(order) +
         '</div>' +
       '</div>';
     // Same answer as last time: leave the page alone (focus, screen readers).
     if (html === lastHtml) return;
     lastHtml = html;
-    document.getElementById('order-box').innerHTML = html;
+    box.innerHTML = html;
     document.title = label + ' — Voy Volando';
 
     if (POST_PAYMENT_STATUSES.indexOf(order.status) !== -1) {

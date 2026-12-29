@@ -221,7 +221,7 @@ function sizesOf(item, tiers) {
   return null;
 }
 
-// Misma regla que shortSizeLabel() en public/js/main.js: "Pequeña 30 cm · 1
+// "Pequeña 30 cm · 1
 // persona" queda en "Pequeña" junto al precio; el diámetro y las personas van
 // una sola vez bajo el título de la categoría (tierLine).
 const shortSizeLabel = (label) =>
@@ -249,7 +249,6 @@ function tierLine(items, tiers) {
 
 // Una medida de la tarifa: «Pequeña 30 cm · 1 persona» se reparte en nombre,
 // diámetro y personas, y el círculo se dibuja a escala (--cm) para comparar.
-// Mismo marcado que tierHtml() de public/js/main.js.
 function tierHtml(size) {
   const [label, ...people] = String(size.label || '').split(' · ');
   const cm = (label.match(/(\d+(?:[.,]\d+)?)\s*cm\b/i) || [])[1];
@@ -400,7 +399,7 @@ const breadcrumb = (domain, name, path) => ({
   ],
 });
 
-// Misma regla que renderMenu() en public/js/main.js: la categoría "Ofertas"
+// La categoría "Ofertas"
 // repite palabra por palabra las promos de la sección #offers de la portada, y
 // solo existe para poder añadirlas al carrito. Con los pedidos apagados es
 // copia muerta — y aquí además sería contenido duplicado en otra URL, que es
@@ -427,8 +426,7 @@ export function cartaItems(menu, ordering) {
 
 // Secciones a medio fotografiar (decisión de socios, 2026-11-17): la fila solo
 // lleva miniatura cuando TODA su sección tiene foto; las fotos de las demás van
-// al carrusel de arriba. Bebidas y Extras nunca llevan foto. Misma regla que
-// photoSections() de public/js/main.js; si tocas una, toca la otra.
+// al carrusel de arriba. Bebidas y Extras nunca llevan foto.
 export const NO_PHOTO_CATEGORIES = ['Bebidas', 'Extras'];
 export function photoSections(items) {
   const all = new Map();
@@ -451,8 +449,7 @@ export function carouselItems(items, site) {
   );
 }
 
-// Mismo marcado que carouselHtml() de public/js/main.js; los botones los activa
-// ui.js. Va en el HTML, así Google ve las fotos sin ejecutar nada.
+// Los botones los activa ui.js. Va en el HTML, así Google ve las fotos sin ejecutar nada.
 // Va DEBAJO de la lista, en todos los anchos (decisión 2026-11-18): en /carta/
 // se viene a elegir y ver precios, y arriba empujaba la primera pizza a más de
 // una pantalla en móvil. Ninguna de las pizzerías de referencia mirada (Domino's,

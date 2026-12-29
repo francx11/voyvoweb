@@ -8,7 +8,8 @@
       "description": "Cualquier pizza clásica familiar por 10 €, solo a recoger. Mitad y mitad: 11 €.",
       "image": "/assets/ofertas/familiar-clasica-a-10-pbf81e84d-1200.webp",
       "imageThumb": "/assets/ofertas/familiar-clasica-a-10-pbf81e84d-600.webp",
-      "imageAlt": "Pizza Prosciutto"
+      "imageAlt": "Pizza Prosciutto",
+      "itemId": "oferta-familiar-clasica"
     },
     {
       "id": "familiares-especiales-12",
@@ -16,7 +17,8 @@
       "description": "Cualquier pizza especial familiar por 12 €, solo a recoger. Las gourmet no entran. Mitad y mitad: 13,50 €.",
       "image": "/assets/ofertas/familiar-especial-a-12-p578668e8-1200.webp",
       "imageThumb": "/assets/ofertas/familiar-especial-a-12-p578668e8-600.webp",
-      "imageAlt": "Pizza Santa Fe"
+      "imageAlt": "Pizza Santa Fe",
+      "itemId": "oferta-familiar-especial"
     },
     {
       "id": "tres-pizzas-18",
@@ -24,17 +26,20 @@
       "description": "Tres pizzas pequeñas, solo a recoger. Como máximo una especial.",
       "image": "/assets/ofertas/3-pizzas-pequenas-por-18-p1cf26fbd-1200.webp",
       "imageThumb": "/assets/ofertas/3-pizzas-pequenas-por-18-p1cf26fbd-600.webp",
-      "imageAlt": "Tres pizzas: Boloñesa, Cuatro Estaciones y 7 Quesos"
+      "imageAlt": "Tres pizzas: Boloñesa, Cuatro Estaciones y 7 Quesos",
+      "itemId": "oferta-3-pizzas-pequenas"
     },
     {
       "id": "churrillos-2",
       "title": "Churrillos a 2 € con una familiar",
-      "description": "Churrillos de pizza (10 u.) con bote de crema de cacao por 2 € al pedir cualquier pizza familiar."
+      "description": "Churrillos de pizza (10 u.) con bote de crema de cacao por 2 € al pedir cualquier pizza familiar.",
+      "itemId": "postre-churrillos-de-pizza-10u"
     },
     {
       "id": "menu-infantil",
       "title": "Menú infantil 6,50 €",
-      "description": "Para menores de 12: pizza infantil de 26 cm (Margarita o York) + agua + 3 churrillos con crema de cacao, todo en una caja."
+      "description": "Para menores de 12: pizza infantil de 26 cm (Margarita o York) + agua + 3 churrillos con crema de cacao, todo en una caja.",
+      "itemId": "infantil-menu-infantil-menores-de-12"
     }
   ]
 }

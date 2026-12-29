@@ -1,14 +1,11 @@
 // Ordering configuration: a public read (what the cart needs to render)
 // and the authenticated admin editor for ordering.json.
 const { Router } = require('express');
-const { ORDERING_FILE, ORDER_WAIT, ORDERS_TEST_MODE, FEATURES } = require('../config');
+const { ORDERING_FILE, FEATURES } = require('../config');
 const { readJSON, writeJSON } = require('../lib/json-store');
 const requireAuth = require('../middleware/require-auth');
-const { isOpenNow, todayWindows } = require('../services/ordering-schedule');
-const { resolveGroups } = require('../services/modifier-groups');
-const { resolveOffers } = require('../services/order-offers');
+const { publicOrdering } = require('../services/ordering-public');
 const stripeClient = require('../services/stripe-client');
-const tillPresence = require('../services/till-presence');
 
 const router = Router();
 
@@ -46,6 +43,7 @@ function sanitizeSizes(sizes) {
       ...(s.fulfillment === 'pickup' || s.fulfillment === 'delivery'
         ? { fulfillment: s.fulfillment }
         : {}),
+      ...(s.addOn === true ? { addOn: true } : {}),
     }))
     .filter((s) => s.label);
 }
@@ -84,6 +82,8 @@ function sanitizeOrderingConfig(body, current) {
       groups[key] = {
         label: String(g.label || key).slice(0, 60),
         required: g.required === true,
+        // Name of «nothing extra», when the page shows it as one more choice.
+        ...(g.none ? { none: String(g.none).slice(0, 40) } : {}),
         ...(g.itemPrice === true ? { itemPrice: true } : {}),
         maxSelect: Math.min(Math.max(1, Number(g.maxSelect) || 1), 8),
         options,
@@ -130,38 +130,8 @@ function sanitizeOrderingConfig(body, current) {
   return cfg;
 }
 
-// Public subset: everything the cart UI needs, nothing it doesn't.
-// FEATURES.ordering is the deployment-level kill switch: with it off the
-// answer is enabled:false whatever ordering.json says, because the routes
-// that would take the order are not even mounted.
 router.get('/config', (_req, res) => {
-  const cfg = readJSON(ORDERING_FILE, {});
-  const enabled = FEATURES.ordering && cfg.enabled !== false;
-  const menu = readJSON('menu.json', []);
-  res.json({
-    enabled,
-    open: enabled && isOpenNow(cfg),
-    todayWindows: todayWindows(cfg),
-    // Opening hours are public anyway; the header needs the whole week to say
-    // when the shop opens next.
-    schedule: cfg.schedule || {},
-    closedDates: cfg.closedDates || [],
-    holidayDates: cfg.holidayDates || [],
-    tiers: cfg.tiers || {},
-    modifierGroups: resolveGroups(cfg.modifierGroups, menu),
-    offers: resolveOffers(cfg.offers, menu),
-    delivery: {
-      fee: (cfg.delivery && cfg.delivery.fee) || 0,
-      minimum: (cfg.delivery && cfg.delivery.minimum) || 0,
-      minimumNote: (cfg.delivery && cfg.delivery.minimumNote) || '',
-      zones: (cfg.delivery && cfg.delivery.zones) || [],
-      zoneTerms: (cfg.delivery && cfg.delivery.zoneTerms) || {},
-    },
-    stripeEnabled: enabled && FEATURES.onlinePayment && stripeClient.isConfigured(),
-    wait: ORDER_WAIT,
-    tillMissing: enabled && tillPresence.isMissing(),
-    testMode: enabled && ORDERS_TEST_MODE,
-  });
+  res.json(publicOrdering());
 });
 
 router.get('/settings', requireAuth, (_req, res) => {

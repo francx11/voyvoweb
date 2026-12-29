@@ -44,6 +44,7 @@ function sanitizePricing(p, ordering) {
         ...(s.fulfillment === 'pickup' || s.fulfillment === 'delivery'
           ? { fulfillment: s.fulfillment }
           : {}),
+        ...(s.addOn === true ? { addOn: true } : {}),
       }))
       .filter((s) => s.label);
     if (sizes.length) return { mode: 'sizes', sizes };

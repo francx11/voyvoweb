@@ -60,6 +60,7 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
   if (sizes) {
     const size = sizes.find((s) => s.id === raw.sizeId);
     if (!size) reject(`Tamaño inválido para "${item.name}"`);
+    if (size.addOn) reject(`"${size.label}" se elige dentro de su plato, no suelto`);
     if (size.fulfillment && size.fulfillment !== fulfillmentType) {
       reject(`Ese tamaño de "${item.name}" no está disponible para este tipo de pedido`);
     }
