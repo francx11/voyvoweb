@@ -341,3 +341,66 @@ test('/a-domicilio/ lista las zonas, el envío y el horario de los datos', () =>
     assert.ok(!page.includes(frase), `dice "${frase}"`);
   }
 });
+
+test('sin pedidos online no queda rastro de /pedir/ en lo publicado', () => {
+  for (const file of ['pedir/index.html', 'js/pedir.js', 'js/cart.js', 'js/checkout.js']) {
+    assert.ok(!fs.existsSync(path.join(OUT, file)), file);
+  }
+  for (const page of ['', 'carta', 'contacto', 'a-domicilio', 'aviso-legal', 'privacidad']) {
+    const html = fs.readFileSync(path.join(OUT, page, 'index.html'), 'utf-8');
+    assert.ok(!/\/pedir\/|Pedir online|pedidos:(si|no)/.test(html), page || 'portada');
+    assert.ok(html.includes('Llamar y pedir'), `${page || 'portada'}: sin la barra de llamar`);
+  }
+});
+
+test('con ORDERS_API se puede pedir desde la portada y la carta; sin ella, nunca', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vv-pedidos-'));
+  let broken = null;
+  const build = (env) => {
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-static.mjs')], {
+      cwd: ROOT,
+      env: { ...process.env, SITE_DOMAIN: DOMAIN, DIST_DIR: dir, ...env },
+      stdio: 'pipe',
+    });
+    const config = JSON.parse(
+      fs.readFileSync(path.join(dir, 'api', 'ordering', 'config.json'), 'utf-8')
+    );
+    const carta = fs.readFileSync(path.join(dir, 'carta', 'index.html'), 'utf-8');
+    const home = fs.readFileSync(path.join(dir, 'index.html'), 'utf-8');
+    const count = (html, text) => html.split(text).length - 1;
+    if (env.ORDERS_API) {
+      const links = [...home.matchAll(/href="\/carta\/#(cat-[\w-]+)"/g)].map((m) => m[1]);
+      broken = links.filter((id) => !carta.includes(`id="${id}"`));
+    }
+    return {
+      enabled: config.enabled,
+      buttons: count(carta, 'class="od-dish"'),
+      categories: count(home, 'cat-card"'),
+      favorites: count(home, 'class="fav"'),
+      offers: count(home, 'offer-order"'),
+    };
+  };
+  try {
+    const on = build({ ORDERS_API: 'https://pedidos.example' });
+    assert.ok(
+      on.enabled && on.buttons > 50 && on.categories > 5 && !on.favorites && on.offers > 3,
+      JSON.stringify(on)
+    );
+    // Cada tarjeta de la portada abre una sección que existe en la carta.
+    assert.deepEqual(broken, []);
+    // Ni aunque el .env de quien publica los tenga encendidos.
+    // Los enlaces de antes de juntar la carta y el pedido siguen abriendo su plato.
+    const old = fs.readFileSync(path.join(dir, 'pedir', 'index.html'), 'utf-8');
+    assert.ok(old.includes("location.replace('/carta/' + location.search"));
+    const off = build({ ORDERS_API: '', ORDERING_ENABLED: 'true' });
+    assert.deepStrictEqual(off, {
+      enabled: false,
+      buttons: 0,
+      categories: 0,
+      favorites: 6,
+      offers: 0,
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

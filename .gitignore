@@ -4,6 +4,7 @@ node_modules/
 !.env.example
 data/auth.json
 data/orders.json
+data/blocked-phones.json
 *.log
 .DS_Store
 Thumbs.db
@@ -11,6 +12,8 @@ backups/
 
 # Export estático (scripts/build-static.mjs) — se regenera en cada deploy
 dist/
+dist-pedidos/
+.wrangler/
 
 # Generado por src/services/theme-store.js desde data/theme.json
 public/css/theme.css
@@ -20,3 +23,7 @@ mejoras.txt
 mejorasCarta.txt
 nuevaCarta.txt
 data/CodigoQRVoyvo.png
+
+# Servidor de ensayo (pnpm prueba): copia de datos, pedidos inventados y clave
+.prueba/
+cloudflare/.dev.vars*

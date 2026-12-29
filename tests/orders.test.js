@@ -12,22 +12,36 @@ process.env.DATA_DIR = path.join(tmp, 'data');
 process.env.PUBLIC_DIR = path.join(tmp, 'public');
 process.env.ADMIN_PASSWORD = 'test-password-123';
 process.env.ORDERING_ENABLED = 'true'; // this whole file exercises the feature
+process.env.ORDER_POW_BITS = '4';
+process.env.ORDER_MAX_WAITING = '1000';
+process.env.ORDERING_ONLINE_PAYMENT = 'true';
+// The fake-order control has its own file (order-guard.test.js).
+process.env.ORDER_CONFIRM_NEW = 'false';
+process.env.ORDER_MAX_ACTIVE_PER_PHONE = '1000';
 delete process.env.STRIPE_SECRET_KEY;
 delete process.env.STRIPE_WEBHOOK_SECRET;
 fs.mkdirSync(process.env.DATA_DIR, { recursive: true });
 
 const { createApp } = require('../src/app');
 const orderLimiter = require('../src/services/order-limiter');
+const { orderRequest } = require('./helpers/order-request');
 
 let server;
 let base;
 let cookie = '';
 
 const api = async (method, route, body, opts = {}) => {
+  let extra = {};
+  if (method === 'POST' && route === '/api/orders') {
+    const made = await orderRequest(base, body, opts);
+    body = made.body;
+    extra = made.headers;
+  }
   const res = await fetch(base + route, {
     method,
     headers: {
       'Content-Type': 'application/json',
+      ...extra,
       ...(cookie && opts.auth !== false ? { Cookie: cookie } : {}),
       ...(opts.headers || {}),
     },
@@ -416,12 +430,12 @@ test('public status needs the right token', async () => {
     auth: false,
   });
   assert.equal(good.status, 200);
-  assert.equal(good.json.status, 'confirmed'); // on_receipt orders are born confirmed
+  assert.equal(good.json.status, 'to_confirm'); // the shop accepts every unpaid order
   assert.equal(good.json.publicToken, undefined);
   assert.equal(good.json.customer, undefined);
 });
 
-test('order cancellation: within window ok, wrong token 404, late/expired 409', async () => {
+test('order cancellation: ok until accepted, wrong token 404, afterwards 409', async () => {
   const created = await api('POST', '/api/orders', order(), { auth: false });
   assert.equal(created.status, 201);
   const { orderId, token } = created.json;
@@ -445,11 +459,12 @@ test('order cancellation: within window ok, wrong token 404, late/expired 409', 
   const again = await api('POST', `/api/orders/${orderId}/cancel?t=${token}`, undefined, {
     auth: false,
   });
-  assert.equal(again.status, 409); // already cancelled
+  assert.equal(again.status, 200); // repeated: still cancelled
+  assert.equal(again.json.status, 'cancelled');
 
-  // Past "preparing": too late to self-cancel even inside the time window.
+  // Accepted: the kitchen has started, too late to self-cancel.
   const prepping = await api('POST', '/api/orders', order(), { auth: false });
-  await api('PUT', `/api/orders/${prepping.json.orderId}/status`, { status: 'preparing' });
+  await api('PUT', `/api/orders/${prepping.json.orderId}/status`, { status: 'confirmed' });
   const lateStatus = await api(
     'POST',
     `/api/orders/${prepping.json.orderId}/cancel?t=${prepping.json.token}`,
@@ -458,20 +473,20 @@ test('order cancellation: within window ok, wrong token 404, late/expired 409', 
   );
   assert.equal(lateStatus.status, 409);
 
-  // Outside the 5-minute time window, even though the status alone would qualify.
+  // No clock while it waits: nobody has cooked anything yet.
   const stale = await api('POST', '/api/orders', order(), { auth: false });
   const ordersFile = path.join(process.env.DATA_DIR, 'orders.json');
   const db = JSON.parse(fs.readFileSync(ordersFile, 'utf-8'));
   const rec = db.orders.find((o) => o.id === stale.json.orderId);
   rec.createdAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   fs.writeFileSync(ordersFile, JSON.stringify(db));
-  const expired = await api(
+  const waiting = await api(
     'POST',
     `/api/orders/${stale.json.orderId}/cancel?t=${stale.json.token}`,
     undefined,
     { auth: false }
   );
-  assert.equal(expired.status, 409);
+  assert.equal(waiting.status, 200);
 });
 
 test('admin cancellation: reason stored, idempotent on repeat, no refund needed for cash', async () => {
@@ -515,6 +530,9 @@ test('admin endpoints require the session', async () => {
 
 test('status transitions: forward ok, backwards 409, unknown 400', async () => {
   const { orderId } = ids._firstOrder;
+  const early = await api('PUT', `/api/orders/${orderId}/status`, { status: 'preparing' });
+  assert.equal(early.status, 409); // not before accepting it
+  await api('PUT', `/api/orders/${orderId}/status`, { status: 'confirmed' });
   const prep = await api('PUT', `/api/orders/${orderId}/status`, { status: 'preparing' });
   assert.equal(prep.json.status, 'preparing');
   const done = await api('PUT', `/api/orders/${orderId}/status`, { status: 'delivered' });
@@ -522,7 +540,9 @@ test('status transitions: forward ok, backwards 409, unknown 400', async () => {
   const back = await api('PUT', `/api/orders/${orderId}/status`, { status: 'preparing' });
   assert.equal(back.status, 409);
   const bogus = await api('PUT', `/api/orders/${orderId}/status`, { status: 'confirmed' });
-  assert.equal(bogus.status, 400); // webhook-only status, not settable by hand
+  assert.equal(bogus.status, 409); // only an order that is waiting can be accepted
+  const unknown = await api('PUT', `/api/orders/${orderId}/status`, { status: 'pending_payment' });
+  assert.equal(unknown.status, 400);
 });
 
 test('admin list filters by today and status', async () => {

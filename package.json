@@ -8,12 +8,17 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/api.test.js tests/build-static.test.js tests/orders.test.js tests/pages.test.js tests/theme.test.js tests/consent.test.js",
-    "lint": "eslint src scripts tests public/js",
-    "format": "prettier --write \"src/**/*.js\" \"scripts/**/*.mjs\" \"tests/**/*.js\" \"*.json\" \"docs/**/*.md\"",
-    "check": "eslint src scripts tests public/js && prettier --check \"src/**/*.js\" \"scripts/**/*.mjs\" \"tests/**/*.js\" && node --test tests/api.test.js tests/build-static.test.js tests/orders.test.js tests/pages.test.js tests/theme.test.js tests/consent.test.js",
+    "test": "node --test tests/api.test.js tests/build-static.test.js tests/orders.test.js tests/order-guard.test.js tests/tpv.test.js tests/online-state.test.js tests/order-security.test.js tests/combo-options.test.js tests/ordering-pages.test.js tests/order-offers.test.js tests/pages.test.js tests/theme.test.js tests/consent.test.js",
+    "lint": "eslint src scripts tests public/js cloudflare",
+    "format": "prettier --write \"src/**/*.js\" \"scripts/**/*.mjs\" \"tests/**/*.js\" \"cloudflare/**/*.{mjs,cjs}\" \"*.json\" \"docs/**/*.md\"",
+    "check": "eslint src scripts tests public/js cloudflare && prettier --check \"src/**/*.js\" \"scripts/**/*.mjs\" \"tests/**/*.js\" \"cloudflare/**/*.{mjs,cjs}\" && node --test tests/api.test.js tests/build-static.test.js tests/orders.test.js tests/order-guard.test.js tests/tpv.test.js tests/online-state.test.js tests/order-security.test.js tests/combo-options.test.js tests/ordering-pages.test.js tests/order-offers.test.js tests/pages.test.js tests/theme.test.js tests/consent.test.js",
+    "prueba": "node scripts/prueba.mjs",
     "backup": "node scripts/backup.mjs",
     "build:static": "node scripts/build-static.mjs",
+    "build:pedidos-prueba": "node scripts/build-pedidos-prueba.mjs",
+    "pedidos:local": "pnpm build:pedidos-prueba --local && wrangler dev -c cloudflare/wrangler.toml --env prueba --port 8799",
+    "deploy:pedidos-prueba": "pnpm build:pedidos-prueba && wrangler deploy -c cloudflare/wrangler.toml --env prueba",
+    "deploy:pedidos": "wrangler deploy -c cloudflare/wrangler.toml",
     "theme:sync": "node scripts/sync-theme.mjs",
     "layout:sync": "node scripts/sync-layout.mjs"
   },
@@ -32,6 +37,7 @@
     "@eslint/js": "^10.0.1",
     "eslint": "^10.10.0",
     "globals": "^17.12.0",
-    "prettier": "^3.9.6"
+    "prettier": "^3.9.6",
+    "wrangler": "^4.177.0"
   }
 }

@@ -6,17 +6,20 @@
  * GET to dist/api/<name>.json, so the shipped HTML/CSS/JS is byte-identical
  * to what the Node deployment serves and the two can never drift.
  *
- * What is left out: the admin panel and the order-status page (both need the
- * API), and online ordering, which is forced off — a static host cannot take
- * an order. Content changes go through the panel locally, then a rebuild.
+ * What is left out: the admin panel. And online ordering, unless ORDERS_API says
+ * where the server that takes the orders is (cloudflare/): a static host cannot
+ * take one. With it, /carta/ takes orders and /pedido.html is published too and only those two
+ * pages talk to that server.
  *
  * Usage: pnpm build:static   →   dist/
  */
+import './lib/build-env.mjs'; // the first one, see there
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   renderCarta,
+  applyCategories,
   renderContacto,
   renderADomicilio,
   render404,
@@ -24,6 +27,7 @@ import {
   justEatVisible,
   applyGallery,
   applyHomeMeta,
+  applyBusinessTerms,
   applyHeroMode,
   applyFavorites,
   applyOffers,
@@ -36,10 +40,6 @@ import { applyLayout, hasLayout, LAYOUT_PAGES } from './lib/layout.mjs';
 import { HTML_PAGES, MANIFEST } from './sync-theme.mjs';
 import { applySecurityMeta } from './lib/security-meta.mjs';
 
-// Must be set before src/config is required: the flag is read at load time,
-// and an ordering-enabled .env must never leak into a backendless build.
-process.env.ORDERING_ENABLED = 'false';
-
 const require = createRequire(import.meta.url);
 const {
   PUBLIC_DIR,
@@ -49,8 +49,11 @@ const {
   BUSINESS,
   ANALYTICS,
   CSP,
+  ORDERS_API,
   REFERRER_POLICY,
 } = require('../src/config');
+const { applyOrderingBlocks } = require('../src/lib/ordering-blocks');
+const { readJSON } = require('../src/lib/json-store');
 const { createApp } = require('../src/app');
 const { ensureThemeCss, themeColor } = require('../src/services/theme-store');
 
@@ -112,6 +115,48 @@ async function htmlFiles(dir) {
   return out;
 }
 
+// Without orders no page may say it takes them. After every
+// page is written, because the header and the call bar carry both versions.
+async function dropOrderingTexts() {
+  for (const file of await htmlFiles(DIST_DIR)) {
+    const before = await fs.readFile(file, 'utf-8');
+    const after = applyOrderingBlocks(before, Boolean(ORDERS_API));
+    if (after !== before) await fs.writeFile(file, after);
+  }
+}
+
+// The two pages that need the orders server get its address, and it gets the menu
+// from here: what is seen and what is charged come out of the same build.
+const ORDER_PAGES = ['carta/index.html', 'pedido.html'];
+async function connectOrders() {
+  const { origin } = new URL(ORDERS_API);
+  for (const page of ORDER_PAGES) {
+    const file = path.join(DIST_DIR, page);
+    const html = await fs.readFile(file, 'utf-8');
+    const tag = `<script>window.VV_STATIC = true; window.VV_ORDERS_API = ${JSON.stringify(origin)};</script>\n</head>`;
+    await fs.writeFile(
+      file,
+      html.replace('</head>', () => tag)
+    );
+  }
+  CSP['connect-src'].push(origin);
+  await fs.mkdir(path.join(DIST_DIR, 'pedir'), { recursive: true });
+  // Links shared before the menu and the order were one page.
+  await fs.writeFile(
+    path.join(DIST_DIR, 'pedir', 'index.html'),
+    `<!DOCTYPE html>\n<html lang="es">\n<head>\n  <meta charset="UTF-8">\n  <title>Pizzería Voy Volando</title>\n  <link rel="canonical" href="https://${SITE_DOMAIN}/carta/">\n  <script>location.replace('/carta/' + location.search + location.hash);</script>\n</head>\n<body>\n  <p><a href="/carta/">Ver la carta y pedir</a></p>\n</body>\n</html>\n`
+  );
+  const { phone } = readJSON('config.json', {}).site || {};
+  await fs.writeFile(
+    path.join(DIST_DIR, 'pedir', 'datos.json'),
+    JSON.stringify({
+      menu: readJSON('menu.json', []),
+      ordering: readJSON('ordering.json', {}),
+      config: { site: { phone } },
+    })
+  );
+}
+
 async function rewriteHtml() {
   const index = path.join(DIST_DIR, 'index.html');
   let html = await fs.readFile(index, 'utf-8');
@@ -123,6 +168,7 @@ async function rewriteHtml() {
   html = applyGallery(html, await readSnapshot('site'));
   const offers = await readSnapshot('offers');
   const ordering = await readSnapshot('ordering/config');
+  html = applyBusinessTerms(html, ordering);
   html = applyHeroMode(html, { offers, ordering });
   const menu = await readSnapshot('menu');
   html = applyHomeMeta(html, { menu, ordering });
@@ -131,7 +177,8 @@ async function rewriteHtml() {
     site: await readSnapshot('site'),
     ordering,
   });
-  html = applyOffers(html, offers);
+  html = applyCategories(html, { menu, ordering, site: await readSnapshot('site') });
+  html = applyOffers(html, offers, ordering);
   await fs.writeFile(index, html);
 
   const canonical = html.match(/<link rel="canonical" href="https:\/\/([^/"]+)\//);
@@ -213,8 +260,7 @@ async function assertBusinessData() {
     BUSINESS.disambiguation,
     ...BUSINESS.sameAs,
   ];
-  // Las zonas de reparto de ordering.json, una a una, en el areaServed escrito
-  // a mano en la portada: /contacto/ y /a-domicilio/ las generan solas.
+  // Las zonas de reparto de ordering.json, una a una, en el areaServed.
   const ordering = await readSnapshot('ordering/config');
   for (const zone of (ordering.delivery && ordering.delivery.zones) || []) {
     expected.push(`{ "@type": "Place", "name": ${JSON.stringify(zone)} }`);
@@ -294,14 +340,15 @@ async function applySiteLayout() {
 }
 
 async function writeContentPages() {
-  const [menu, ordering, site] = await Promise.all([
+  const [menu, ordering, site, offers] = await Promise.all([
     readSnapshot('menu'),
     readSnapshot('ordering/config'),
     readSnapshot('site'),
+    readSnapshot('offers'),
   ]);
 
   const pages = {
-    carta: renderCarta({ domain: SITE_DOMAIN, menu, ordering, site }),
+    carta: renderCarta({ domain: SITE_DOMAIN, menu, ordering, site, offers }),
     contacto: renderContacto({ domain: SITE_DOMAIN, site, ordering, business: BUSINESS }),
     'a-domicilio': renderADomicilio({ domain: SITE_DOMAIN, site, ordering, business: BUSINESS }),
   };
@@ -311,8 +358,8 @@ async function writeContentPages() {
   }
   // Cuenta lo que acaba en la página, no lo que hay en menu.json: la carta
   // deja fuera las promos duplicadas de #offers cuando los pedidos están
-  // apagados, que es siempre en el build estático.
-  const items = (pages.carta.match(/class="carta-item"/g) || []).length;
+  // apagados.
+  const items = (pages.carta.match(/class="(?:carta-item|od-dish)"/g) || []).length;
   return { pages: Object.keys(pages).length, items };
 }
 
@@ -465,6 +512,11 @@ async function main() {
   log(`${redirects} redirecciones de URLs antiguas`);
   await writeHostingFiles();
   log(`CNAME ${SITE_DOMAIN}, robots.txt, sitemap.xml, 404.html, .nojekyll`);
+  await dropOrderingTexts();
+  if (ORDERS_API) {
+    await connectOrders();
+    log(`/carta/ recibe pedidos en ${ORDERS_API}`);
+  }
   // La última: así cubre también carta/, contacto/ y 404.html, que se acaban
   // de escribir.
   const tracked = await injectAnalytics();

@@ -44,6 +44,7 @@ function sanitizePricing(p, ordering) {
         ...(s.fulfillment === 'pickup' || s.fulfillment === 'delivery'
           ? { fulfillment: s.fulfillment }
           : {}),
+        ...(s.addOn === true ? { addOn: true } : {}),
       }))
       .filter((s) => s.label);
     if (sizes.length) return { mode: 'sizes', sizes };
@@ -84,6 +85,8 @@ const sanitizeMenuItem = (p) => {
       : {}),
     ...(pricing ? { pricing } : {}),
     ...(modifierGroupIds.length ? { modifierGroupIds } : {}),
+    // Only sold inside another dish (the menu of a taco): shown, never ordered alone.
+    ...(p.addOn === true ? { addOn: true } : {}),
     ...(p.fulfillment === 'pickup_only' ? { fulfillment: 'pickup_only' } : {}),
   };
 };

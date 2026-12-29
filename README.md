@@ -8,7 +8,7 @@ Web y gestor de contenidos de la **Pizzería Voy Volando** (C. Cristóbal Colón
   pizza del mes, textos del hero/historia, contacto y horarios. Todo se publica al instante, sin
   redeploy.
 - **Pedidos online** (carrito, checkout, Stripe, panel de Pedidos): apagados por defecto, se
-  encienden con `ORDERING_ENABLED=true` — ver *Pedidos online* más abajo.
+  encienden con `ORDERING_ENABLED=true` — ver _Pedidos online_ más abajo.
 
 ## Stack
 
@@ -31,14 +31,14 @@ pnpm start             # producción
 
 ## Scripts
 
-| Comando | Qué hace |
-|---|---|
-| `pnpm dev` / `pnpm start` | Servidor en desarrollo / producción |
-| `pnpm test` | Tests de integración de la API (node:test, sin dependencias extra) |
-| `pnpm check` | ESLint + Prettier + tests (correr antes de cada deploy) |
-| `pnpm format` | Formatea código y docs |
-| `pnpm backup` | Copia `data/` y la galería a `backups/<fecha>/` |
-| `pnpm build:static` | Export estático a `dist/` para GitHub Pages (sin backend) |
+| Comando                   | Qué hace                                                           |
+| ------------------------- | ------------------------------------------------------------------ |
+| `pnpm dev` / `pnpm start` | Servidor en desarrollo / producción                                |
+| `pnpm test`               | Tests de integración de la API (node:test, sin dependencias extra) |
+| `pnpm check`              | ESLint + Prettier + tests (correr antes de cada deploy)            |
+| `pnpm format`             | Formatea código y docs                                             |
+| `pnpm backup`             | Copia `data/` y la galería a `backups/<fecha>/`                    |
+| `pnpm build:static`       | Export estático a `dist/` para GitHub Pages (sin backend)          |
 
 ## Estructura
 
@@ -66,6 +66,7 @@ public/assets/gallery/ Fotos subidas (optimizadas a WebP)
 public/assets/ofertas/ Fotos de las ofertas · assets/especial/ foto de la pizza del mes
 data/*.json            Contenido editable (carta, config, pizza del mes, ofertas, galería)
 data/auth.json         Hash de contraseña (gitignored, se autogenera)
+cloudflare/            Worker que recibe los pedidos online (docs/pedidos-cloudflare.md)
 docs/                  Análisis de competencia, stack y plan de despliegue
 scripts/backup.mjs     Backup de datos y galería
 ```
@@ -87,16 +88,50 @@ Toda la tienda online vive tras el flag `ORDERING_ENABLED` (`.env`, leído en `s
 `FEATURES.ordering`). Con el flag apagado:
 
 - no se montan `/api/orders`, `/api/places` ni el webhook de Stripe (responden 404);
-- `/api/ordering/config` devuelve `enabled:false`, así que la web se dibuja sin carrito ni botones
-  de "Pedir" — la carta sigue mostrando precios;
+- `/api/ordering/config` devuelve `enabled:false`, así que la web se dibuja sin botones de "Pedir
+  online" y la carta solo enseña platos y precios;
 - el panel oculta la sección **Pedidos** y avisa en **Config. pedidos** de que el servidor manda.
 
 El flag tiene prioridad sobre el interruptor "Pedidos online activados" del panel: ese sigue
 siendo el interruptor del día a día (cerrar pedidos puntualmente), y `ORDERING_ENABLED` el de la
 fase del proyecto. Las tarifas, extras y horarios se pueden preparar con la función apagada.
 
-Para encenderlo: `ORDERING_ENABLED=true` + claves de Stripe en `.env`, y un hosting con backend
-(no GitHub Pages).
+En local se enciende con `ORDERING_ENABLED=true` en `.env`. En producción los recibe un Worker de Cloudflare y la web
+sigue en GitHub Pages: [docs/pedidos-cloudflare.md](docs/pedidos-cloudflare.md). Se paga
+en la puerta; el pago con tarjeta en la web sigue apagado (`ORDERING_ONLINE_PAYMENT`).
+
+### La página de pedir
+
+Es la propia carta. Con los pedidos encendidos `/carta/` lo tiene todo: platos, cesta y datos; apagados, es la carta de
+leer de siempre. Los platos van escritos en el HTML (`scripts/lib/order-menu.mjs`), para Google y para que salgan al
+momento en el móvil. `public/js/cart.js` guarda qué lleva el pedido y sus
+precios, `pedir.js` abre las pantallas y marca lo agotado y `checkout.js` recoge los datos y lo envía; el servidor vuelve a
+calcular el precio. `/carta/?plato=<id>` abre ese plato u oferta (sirve para redes, WhatsApp y códigos QR);
+los enlaces viejos a `/pedir/` llevan ahí. Lo
+que sale en cada caso va entre `<!-- pedidos:si -->` y `<!-- pedidos:no -->` (`src/lib/ordering-blocks.js`).
+
+### Los pedidos llegan a la caja
+
+Ningún pedido llega a cocina hasta que el local lo acepta (`to_confirm` → `confirmed`), y al aceptarlo
+dice en cuántos minutos está: el cliente ve la hora en `pedido.html`. Nadie contesta en 20 minutos →
+caduca. Quien acepta puede ser:
+
+- **el TPV** (`francx11/tpv`), que pregunta cada 10 s a `/api/tpv/orders` con el token
+  `ORDERS_TPV_TOKEN` y contesta con `accept`, `delay`, `reject` o `fake` (`src/routes/tpv.js`). Con el
+  token puesto, si la caja lleva 3 minutos sin preguntar la web deja de admitir pedidos y pide llamar;
+- **el panel** (`/admin` → Pedidos), con el mismo código detrás (`src/services/order-actions.js`).
+
+Seguridad, bots y protección de datos: [docs/seguridad-pedidos.md](docs/seguridad-pedidos.md).
+
+### Probarlo sin riesgo
+
+`pnpm prueba` arranca la web con los pedidos encendidos sobre una copia de los datos (`.prueba/`) y
+protegida con una clave que va en el enlace. Con `TPV_DIST=<carpeta>` (lo que deja `pnpm --filter
+@tpv/pos build:prueba` en el repo del TPV) sirve además una caja de prueba en `/tpv/`. No cobra, no
+manda correos y no toca ni `data/` ni la caja del local. `pnpm prueba --limpiar` empieza de cero.
+
+Para probar solo la web, `pnpm prueba --sin-caja`: el pedido se acepta solo a los 15 segundos y avanza hasta
+entregado en unos dos minutos. Escribiendo «rechazar» o «retraso» en las notas se ven esos dos casos.
 
 ## Despliegue estático (GitHub Pages)
 

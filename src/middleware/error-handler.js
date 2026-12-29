@@ -1,11 +1,9 @@
 // Central error handler: the API must always answer JSON, never Express's
 // HTML error page (the admin panel does res.json() on every response).
-const multer = require('multer');
-
 module.exports = function errorHandler(err, _req, res, next) {
   if (res.headersSent) return next(err);
 
-  if (err instanceof multer.MulterError) {
+  if (err.name === 'MulterError') {
     const msg =
       err.code === 'LIMIT_FILE_SIZE'
         ? 'Archivo demasiado grande'

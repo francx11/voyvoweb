@@ -1,0 +1,56 @@
+# Recibe los pedidos online (docs/pedidos-cloudflare.md). La web sigue siendo estática en GitHub Pages.
+# Producción es lo de arriba; la versión de prueba, [env.prueba], con su propia memoria y sin nada real.
+name = "voyvo-pedidos"
+main = "worker.mjs"
+compatibility_date = "2026-09-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[alias]
+"body-parser" = "./shims/body-parser.cjs"
+dotenv = "./shims/none.cjs"
+stripe = "./shims/none.cjs"
+nodemailer = "./shims/none.cjs"
+
+[[durable_objects.bindings]]
+name = "PEDIDOS"
+class_name = "Pedidos"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Pedidos"]
+
+[vars]
+ORDERING_ENABLED = "true"
+NODE_ENV = "production"
+SITE_URL = "https://voyvolandosantafe.com"
+SITE_ORIGINS = "https://voyvolandosantafe.com,https://www.voyvolandosantafe.com"
+# Secretos: ORDERS_TPV_TOKEN (32 caracteres o más; el mismo que en el TPV) y, si se quieren sugerencias de
+# calles, GOOGLE_API_KEY.
+
+# ---------- Versión de prueba ----------
+# Sirve también la web entera (dist-pedidos/, la hace `pnpm build:pedidos-prueba`) y está siempre abierta.
+# Solo entra quien tenga el enlace con la clave (secreto PRUEBA_CLAVE). Wrangler no hereda ni bindings ni vars.
+[env.prueba]
+name = "voyvo-pedidos-prueba"
+
+[env.prueba.assets]
+directory = "../dist-pedidos"
+binding = "ASSETS"
+not_found_handling = "404-page"
+run_worker_first = true
+
+[[env.prueba.durable_objects.bindings]]
+name = "PEDIDOS"
+class_name = "Pedidos"
+
+[env.prueba.vars]
+ORDERING_ENABLED = "true"
+ORDERS_TEST_MODE = "true"
+# Es la que lleva la caja de prueba; quien protege esta versión es PRUEBA_CLAVE.
+ORDERS_TPV_TOKEN = "prueba"
+ORDER_MAX_ACTIVE_PER_PHONE = "20"
+NODE_ENV = "production"
+SITE_URL = "https://voyvo-pedidos-prueba.voyvo-panel.workers.dev"
+SITE_ORIGINS = ""

@@ -16,7 +16,7 @@ const mode = () => ((process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_')
 // Hosted Checkout session built from the server-priced snapshot; amounts in
 // cents. metadata.orderId is how the webhook finds its way back.
 function createCheckoutSession(order) {
-  const lineItems = order.items.map((li) => {
+  const itemized = order.items.map((li) => {
     const modsCents = li.modifiers.reduce((sum, m) => sum + Math.round(m.price * 100), 0);
     const label =
       li.name +
@@ -31,7 +31,18 @@ function createCheckoutSession(order) {
       quantity: li.qty,
     };
   });
-  if (order.deliveryFee > 0) {
+  // Stripe takes no negative lines: with an offer, the whole order is one line.
+  const discounted = (order.discounts || []).length > 0;
+  const whole = {
+    price_data: {
+      currency: 'eur',
+      product_data: { name: `Pedido ${order.code}` },
+      unit_amount: Math.round(order.total * 100),
+    },
+    quantity: 1,
+  };
+  const lineItems = discounted ? [whole] : itemized;
+  if (order.deliveryFee > 0 && !discounted) {
     lineItems.push({
       price_data: {
         currency: 'eur',
@@ -41,14 +52,17 @@ function createCheckoutSession(order) {
       quantity: 1,
     });
   }
-  return stripe().checkout.sessions.create({
+  // The idempotency keys make a repeated call return the first result instead of
+  // charging or refunding twice.
+  const session = {
     mode: 'payment',
     line_items: lineItems,
     metadata: { orderId: order.id },
     success_url: `${PUBLIC_BASE_URL}/pedido.html?id=${order.id}&t=${order.publicToken}`,
-    cancel_url: `${PUBLIC_BASE_URL}/#menu`,
-    expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
-  });
+    cancel_url: `${PUBLIC_BASE_URL}/carta/`,
+    expires_at: Math.floor(Date.parse(order.createdAt) / 1000) + 31 * 60,
+  };
+  return stripe().checkout.sessions.create(session, { idempotencyKey: `session-${order.id}` });
 }
 
 // Throws if the signature doesn't match; body must be the raw Buffer.
@@ -59,7 +73,10 @@ function verifyWebhook(rawBody, signature) {
 const retrieveSession = (id) => stripe().checkout.sessions.retrieve(id);
 
 const refundPayment = (paymentIntentId) =>
-  stripe().refunds.create({ payment_intent: paymentIntentId });
+  stripe().refunds.create(
+    { payment_intent: paymentIntentId },
+    { idempotencyKey: `refund-${paymentIntentId}` }
+  );
 
 // Best-effort: stops a stale Checkout link from still being payable after
 // the order was cancelled locally. Session may already be expired/paid.

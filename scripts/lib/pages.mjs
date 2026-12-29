@@ -15,6 +15,7 @@
  * navegables, porque main.css ya resuelve el tema por prefers-color-scheme.
  */
 
+import { orderMenuBody } from './order-menu.mjs';
 import { createRequire } from 'node:module';
 import { metaTags } from '../sync-theme.mjs';
 import { siteHeader, siteFooter, hoursOf } from './layout.mjs';
@@ -119,13 +120,71 @@ export function applyHeroMode(html, { offers, ordering } = {}) {
 // orden de la carta. Misma regla y mismo marcado que favorites()/favHtml() de
 // public/js/main.js.
 const FAV_COUNT = 6;
+const SCHEMA_DAYS = {
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday',
+  sun: 'Sunday',
+};
+
+// Pueblos y horario de los datos de Google de la portada, sacados de
+// ordering.json: se cambian desde el panel y no se quedan viejos aquí.
+export function applyBusinessTerms(html, ordering) {
+  const { delivery = {}, schedule = {} } = ordering || {};
+  const windows = new Map();
+  for (const [day, name] of Object.entries(SCHEMA_DAYS)) {
+    for (const [opens, closes] of schedule[day] || []) {
+      const key = `${opens}-${closes}`;
+      windows.set(key, [...(windows.get(key) || []), name]);
+    }
+  }
+  const put = (field, rows) => {
+    const block = new RegExp(`"${field}": \\[[\\s\\S]*?\\n    \\]`);
+    if (!block.test(html)) throw new Error(`index.html sin ${field}`);
+    // Un nombre escrito en el panel no puede cerrar el <script>.
+    const text = rows.map((r) => `      ${r.replace(/</g, '\\u003c')}`).join(',\n');
+    html = html.replace(block, () => `"${field}": [\n${text}\n    ]`);
+  };
+  if (delivery.zones?.length) {
+    put(
+      'areaServed',
+      delivery.zones.map((z) => `{ "@type": "Place", "name": ${JSON.stringify(z)} }`)
+    );
+  }
+  if (windows.size) {
+    put(
+      'openingHoursSpecification',
+      [...windows].map(([key, dayOfWeek]) => {
+        const [opens, closes] = key.split('-');
+        return JSON.stringify({
+          '@type': 'OpeningHoursSpecification',
+          dayOfWeek,
+          opens,
+          closes,
+        });
+      })
+    );
+  }
+  return html;
+}
+
 export function favorites(menu, ordering, site) {
   const withPhoto = cartaItems(menu, ordering).filter(
-    (item) => menuPhoto(item, site) && !NO_PHOTO_CATEGORIES.includes(item.category || '')
+    (item) =>
+      menuPhoto(item, site) &&
+      !item.addOn &&
+      item.category !== PROMO_CATEGORY &&
+      !NO_PHOTO_CATEGORIES.includes(item.category || '')
   );
   const rank = (item) => ({ Favorita: 0, Nueva: 1 })[item.tag] ?? 2;
   return withPhoto.sort((a, b) => rank(a) - rank(b)).slice(0, FAV_COUNT);
 }
+
+// Abre /carta/ con ese plato u oferta ya elegido. Igual que en public/js/main.js.
+const orderHref = (id) => `/carta/?plato=${encodeURIComponent(id)}`;
 
 function priceFrom(item, tiers) {
   const sizes = sizesOf(item, tiers);
@@ -159,6 +218,49 @@ export function applyFavorites(html, { menu, ordering, site }) {
   return fillById(html, 'fav-grid', items.join(''));
 }
 
+// Portada con pedidos por la web: una tarjeta por categoría que abre su parte de
+// la carta. Las que no tienen ninguna foto van debajo, como botones.
+export function applyCategories(html, { menu, ordering, site }) {
+  const tiers = (ordering && ordering.tiers) || {};
+  const groups = orderGroups(menu, ordering).map((group) => ({
+    ...group,
+    href: `/carta/#cat-${esc(slug(group.category))}`,
+    photo:
+      !NO_PHOTO_CATEGORIES.includes(group.category) &&
+      (group.items.find((i) => i.tag === 'Favorita' && menuPhoto(i, site)) ||
+        group.items.find((i) => menuPhoto(i, site))),
+  }));
+  const from = (items) => {
+    const prices = items.flatMap((i) => {
+      const sizes = (sizesOf(i, tiers) || []).filter((s) => !s.addOn);
+      return sizes.length ? sizes.map((s) => Number(s.price)) : [Number(i.price)];
+    });
+    return `desde ${euro(Math.min(...prices))}`;
+  };
+  const cards = groups
+    .filter((g) => g.photo)
+    .map(({ category, items, href, photo }) => {
+      const set = photo.imageThumb
+        ? ` srcset="${esc(photo.imageThumb)} 240w, ${esc(photo.image)} 960w" sizes="(max-width: 640px) 45vw, 340px"`
+        : '';
+      return (
+        `<li><a class="cat-card" href="${href}">` +
+        `<img src="${esc(photo.image)}"${set} alt="" width="960" height="960" loading="lazy" decoding="async">` +
+        `<span class="cat-card-text"><b>${esc(category)}</b><span>${from(items)}</span></span></a></li>`
+      );
+    });
+  const rest = groups
+    // En Extras solo queda la salsa: se ofrece en la carta, no es por donde empezar.
+    .filter((g) => !g.photo && g.category !== 'Extras')
+    .map((g) => `<li><a href="${g.href}">${esc(g.category)}</a></li>`);
+  return fillById(
+    html,
+    'cat-cards',
+    (cards.length ? `<ul class="cat-grid">${cards.join('')}</ul>` : '') +
+      (rest.length ? `<ul class="cat-rest">${rest.join('')}</ul>` : '')
+  );
+}
+
 // Banda de ofertas: también va escrita desde el build, con el mismo marcado
 // que pinta loadOffers() en public/js/main.js (si cambia uno, cambia el
 // otro). Antes la sección salía oculta y vacía hasta que main.js la
@@ -179,7 +281,7 @@ const offerPhoto = (o) => {
 const priceMarked = (title) =>
   esc(title).replace(/(\d+(?:,\d+)?\s?€)/, '<span class="offer-price">$1</span>');
 
-export function applyOffers(html, offers) {
+export function applyOffers(html, offers, ordering) {
   if (!OFFERS.test(html)) throw new Error('index.html: sección #offers no encontrada');
   const items = (offers && offers.active && Array.isArray(offers.items) && offers.items) || [];
   if (!items.length) return html;
@@ -191,6 +293,9 @@ export function applyOffers(html, offers) {
         '<div class="offer-body">' +
         `<h3>${priceMarked(o.title)}</h3>` +
         (o.description ? `<p>${esc(o.description)}</p>` : '') +
+        (ordering && ordering.enabled && o.itemId
+          ? `<a class="btn btn-primary offer-order" href="${orderHref(o.itemId)}" aria-label="Pedir: ${esc(o.title)}">Pedir</a>`
+          : '') +
         '</div></article>'
     )
     .join('');
@@ -209,7 +314,7 @@ const euro = (n) => `${Number(n).toFixed(2).replace('.', ',')} €`;
 
 // Un plato con varios tamaños guarda solo el tierId (tabla compartida en
 // ordering.json) o su propio array de tamaños; el precio suelto es el resto.
-function sizesOf(item, tiers) {
+export function sizesOf(item, tiers) {
   const pricing = item.pricing || {};
   if (pricing.mode === 'tier') {
     const tier = tiers[pricing.tierId];
@@ -221,7 +326,7 @@ function sizesOf(item, tiers) {
   return null;
 }
 
-// Misma regla que shortSizeLabel() en public/js/main.js: "Pequeña 30 cm · 1
+// "Pequeña 30 cm · 1
 // persona" queda en "Pequeña" junto al precio; el diámetro y las personas van
 // una sola vez bajo el título de la categoría (tierLine).
 const shortSizeLabel = (label) =>
@@ -236,7 +341,7 @@ export function priceText(item, tiers) {
 }
 
 // Los tamaños de la tarifa compartida por todo el grupo (las pizzas), o ''.
-function tierLine(items, tiers) {
+export function tierLine(items, tiers) {
   const first = items[0] && items[0].pricing;
   if (!first || first.mode !== 'tier') return '';
   const same = items.every(
@@ -249,7 +354,6 @@ function tierLine(items, tiers) {
 
 // Una medida de la tarifa: «Pequeña 30 cm · 1 persona» se reparte en nombre,
 // diámetro y personas, y el círculo se dibuja a escala (--cm) para comparar.
-// Mismo marcado que tierHtml() de public/js/main.js.
 function tierHtml(size) {
   const [label, ...people] = String(size.label || '').split(' · ');
   const cm = (label.match(/(\d+(?:[.,]\d+)?)\s*cm\b/i) || [])[1];
@@ -322,6 +426,9 @@ export function shell({
   ordering,
   indexable = true,
   preloadFonts = [],
+  bodyClass = '',
+  styles = [],
+  scripts = [],
 }) {
   const url = `https://${domain}${path}`;
   const robots = indexable ? 'index, follow, max-image-preview:large' : 'noindex';
@@ -370,9 +477,9 @@ ${preloadFonts
   <script>try{var t=localStorage.getItem('vv_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
   <!-- theme.css primero: define los tokens de color que main.css consume. -->
   <link rel="stylesheet" href="/css/theme.css">
-  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/main.css">${styles.map((f) => `\n  <link rel="stylesheet" href="/css/${f}">`).join('')}
 </head>
-<body>
+<body${bodyClass ? ` class="${bodyClass}"` : ''}>
 
   <a class="skip-link" href="#content">Saltar al contenido</a>
 
@@ -384,7 +491,7 @@ ${body}
 
 ${siteFooter({ site, ordering, path })}
 
-  <script src="/js/ui.js" defer></script>
+  <script src="/js/ui.js" defer></script>${scripts.map((f) => `\n  <script src="/js/${f}" defer></script>`).join('')}
 
 </body>
 </html>
@@ -400,7 +507,7 @@ const breadcrumb = (domain, name, path) => ({
   ],
 });
 
-// Misma regla que renderMenu() en public/js/main.js: la categoría "Ofertas"
+// La categoría "Ofertas"
 // repite palabra por palabra las promos de la sección #offers de la portada, y
 // solo existe para poder añadirlas al carrito. Con los pedidos apagados es
 // copia muerta — y aquí además sería contenido duplicado en otra URL, que es
@@ -417,18 +524,17 @@ export function menuPhoto(item, site) {
 }
 
 // Platos que salen en /carta/ (activos y sin las promos duplicadas con los
-// pedidos apagados). Lo comparten la página y el sitemap.
+// pedidos apagados; con ellos, sin los extras, que se eligen dentro del plato). Lo comparten la página y el sitemap.
 export function cartaItems(menu, ordering) {
   const orderingOn = !!(ordering && ordering.enabled);
   return menu.filter(
-    (item) => item.active !== false && (orderingOn || item.category !== PROMO_CATEGORY)
+    (item) => item.active !== false && (orderingOn ? !item.addOn : item.category !== PROMO_CATEGORY)
   );
 }
 
 // Secciones a medio fotografiar (decisión de socios, 2026-11-17): la fila solo
 // lleva miniatura cuando TODA su sección tiene foto; las fotos de las demás van
-// al carrusel de arriba. Bebidas y Extras nunca llevan foto. Misma regla que
-// photoSections() de public/js/main.js; si tocas una, toca la otra.
+// al carrusel de arriba. Bebidas y Extras nunca llevan foto.
 export const NO_PHOTO_CATEGORIES = ['Bebidas', 'Extras'];
 export function photoSections(items) {
   const all = new Map();
@@ -451,8 +557,7 @@ export function carouselItems(items, site) {
   );
 }
 
-// Mismo marcado que carouselHtml() de public/js/main.js; los botones los activa
-// ui.js. Va en el HTML, así Google ve las fotos sin ejecutar nada.
+// Los botones los activa ui.js. Va en el HTML, así Google ve las fotos sin ejecutar nada.
 // Va DEBAJO de la lista, en todos los anchos (decisión 2026-11-18): en /carta/
 // se viene a elegir y ver precios, y arriba empujaba la primera pizza a más de
 // una pantalla en móvil. Ninguna de las pizzerías de referencia mirada (Domino's,
@@ -546,8 +651,31 @@ ${all
 `;
 }
 
-export function renderCarta({ domain, menu, ordering, site }) {
+// El botón principal de cada página: con pedidos por la web lleva a /carta/; sin
+// ellos, al teléfono. `call`: con pedidos, el teléfono se queda al lado.
+function orderButton(ordering, { source, phoneText, text = 'Pedir online', mode, call = true }) {
+  const phone = (cls, label) =>
+    `<a href="tel:958442847" class="btn ${cls}" data-source="${source}">${label}</a>`;
+  if (!ordering || !ordering.enabled) return phone('btn-primary', phoneText);
+  const online = `<a href="/carta/${mode ? `?modo=${mode}` : ''}" class="btn btn-primary" data-source="${source}">${text}</a>`;
+  return call ? `${online}\n          ${phone('btn-outline', 'Llamar · 958 44 28 47')}` : online;
+}
+
+// Las secciones de la carta con pedidos: solo lo que se puede pedir (como
+// isOrderable en public/js/cart.js). Las ofertas van aparte.
+function orderGroups(menu, ordering) {
   const tiers = (ordering && ordering.tiers) || {};
+  const items = cartaItems(menu, { enabled: true }).filter(
+    (item) =>
+      item.category !== PROMO_CATEGORY &&
+      ((sizesOf(item, tiers) || []).some((s) => !s.addOn) || item.price != null)
+  );
+  return groupByCategory(items);
+}
+
+export function renderCarta({ domain, menu, ordering, site, offers }) {
+  const tiers = (ordering && ordering.tiers) || {};
+  const orderingOn = !!(ordering && ordering.enabled);
   const items = cartaItems(menu, ordering);
   const complete = photoSections(items);
   const rowPhoto = (item) => (complete.has(item.category || '') ? menuPhoto(item, site) : null);
@@ -598,7 +726,15 @@ ${group.items
     breadcrumb(domain, 'La carta', '/carta/'),
   ];
 
-  const body = `    <section class="section">
+  // Con pedidos por la web, la misma carta con el pedido al lado.
+  const body = orderingOn
+    ? orderMenuBody({
+        groups: orderGroups(menu, ordering),
+        ordering,
+        offers,
+        site,
+      })
+    : `    <section class="section">
       <div class="container">
         <header class="carta-header">
           <span class="eyebrow">Nuestras pizzas</span>
@@ -612,7 +748,7 @@ ${cartaNav(groups)}${allergenBox(items)}${sections}
 ${dishCarousel(carouselItems(items, site), tiers)}
         <div class="airmail-rule" aria-hidden="true"></div>
         <p class="actions-row">
-          <a href="tel:958442847" class="btn btn-primary" data-source="carta">Pedir por teléfono · 958 44 28 47</a>${
+          ${orderButton(ordering, { source: 'carta', phoneText: 'Pedir por teléfono · 958 44 28 47' })}${
             pdf
               ? `\n          <a href="${esc(
                   pdf
@@ -638,6 +774,11 @@ ${dishCarousel(carouselItems(items, site), tiers)}
       'Carta y precios de la Pizzería Voy Volando de Santa Fe (Granada): pizzas, gratinados, tacos franceses, camperos y pastas. Pide al 958 44 28 47.',
     jsonLd,
     body,
+    ...(orderingOn && {
+      bodyClass: 'od-page',
+      styles: ['pedir.css'],
+      scripts: ['order-offers.js', 'cart.js', 'checkout.js', 'pedir.js'],
+    }),
   });
 }
 
@@ -692,7 +833,7 @@ function renderItemText(item, price) {
 }
 
 // Identificador estable para el aria-labelledby de cada categoría.
-function slug(value) {
+export function slug(value) {
   return String(value)
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -800,7 +941,7 @@ export function renderContacto({ domain, site, ordering, business }) {
         </dl>
 
         <p class="actions-row">
-          <a href="tel:958442847" class="btn btn-primary" data-source="contacto">Llamar · 958 44 28 47</a>
+          ${orderButton(ordering, { source: 'contacto', phoneText: 'Llamar · 958 44 28 47' })}
           <a href="/carta/" class="btn btn-outline">Ver la carta</a>
         </p>
         <div class="airmail-rule" aria-hidden="true"></div>
@@ -949,11 +1090,11 @@ export function renderADomicilio({ domain, site, ordering, business }) {
     },
     {
       q: '¿Puedo pasar a recogerla?',
-      a: `Sí. Pide por teléfono y recógela en ${address}, ${city}. No tenemos sala: solo reparto y recogida.`,
+      a: `Sí. Pide ${ordering && ordering.enabled ? 'por la web o por teléfono' : 'por teléfono'} y recógela en ${address}, ${city}. No tenemos sala: solo reparto y recogida.`,
     },
     {
       q: '¿Cómo hago el pedido?',
-      a: 'Llamando al 958 44 28 47 en horario de apertura. El pedido nos llega directo, sin plataformas de por medio.',
+      a: `${ordering && ordering.enabled ? 'En esta web o llamando' : 'Llamando'} al 958 44 28 47 en horario de apertura. El pedido nos llega directo, sin plataformas de por medio.`,
     },
   ];
 
@@ -990,7 +1131,7 @@ export function renderADomicilio({ domain, site, ordering, business }) {
               <li>${esc(address)}, ${esc(city)}</li>
             </ul>
             <p class="mode-actions">
-              <a href="tel:958442847" class="btn btn-primary" data-source="reparto-recogida">Pedir para recoger</a>
+              ${orderButton(ordering, { source: 'reparto-recogida', phoneText: 'Pedir para recoger', text: 'Pedir para recoger', mode: 'recoger', call: false })}
               <a href="${esc(business.mapsUrl)}" class="btn btn-outline" target="_blank" rel="noopener">Cómo llegar</a>
             </p>
           </article>
@@ -1000,7 +1141,7 @@ export function renderADomicilio({ domain, site, ordering, business }) {
             <p class="mode-lead">Pedido mínimo y envío según la localidad:</p>
 ${zoneTable(zoneTermsOf(delivery))}
             <p class="mode-actions">
-              <a href="tel:958442847" class="btn btn-primary" data-source="reparto-domicilio">Pedir a domicilio</a>
+              ${orderButton(ordering, { source: 'reparto-domicilio', phoneText: 'Pedir a domicilio', text: 'Pedir a domicilio', mode: 'domicilio', call: false })}
             </p>
           </article>
         </div>
@@ -1038,9 +1179,9 @@ ${hours.map((h) => `          <li>${esc(h)}</li>`).join('\n')}
         <h1 class="page-title" id="page-title">Pizza y comida a domicilio en Santa Fe y pueblos cercanos</h1>
         <p class="page-lead">Pizzas artesanas, tacos franceses, camperos y pastas recién hechos, llevados a tu puerta${
           zones.length ? ` en ${esc(zoneText)}` : ''
-        }. Pide por teléfono: sin plataformas ni comisiones.</p>
+        }. Pide ${ordering && ordering.enabled ? 'aquí o por teléfono' : 'por teléfono'}: sin plataformas ni comisiones.</p>
         <div class="hero-actions">
-          <a href="tel:958442847" class="btn btn-primary" data-source="reparto-hero">Llamar · 958 44 28 47</a>
+          ${orderButton(ordering, { source: 'reparto-hero', phoneText: 'Llamar · 958 44 28 47' })}
           <a href="/carta/" class="btn btn-outline">Ver la carta</a>
         </div>
       </div>
@@ -1059,8 +1200,8 @@ ${zonesSection}
           </li>
           <li class="step">
             <span class="step-num" aria-hidden="true">2</span>
-            <h3 class="step-title">Llama al 958 44 28 47</h3>
-            <p>Dinos qué quieres y tu dirección. Te confirmamos el total al momento.</p>
+            <h3 class="step-title">${ordering && ordering.enabled ? 'Pide aquí o llama al 958 44 28 47' : 'Llama al 958 44 28 47'}</h3>
+            <p>Dinos qué quieres y tu dirección. ${ordering && ordering.enabled ? 'Ves el total antes de pedir y pagas al recibirlo.' : 'Te confirmamos el total al momento.'}</p>
           </li>
           <li class="step">
             <span class="step-num" aria-hidden="true">3</span>
@@ -1079,7 +1220,7 @@ ${hoursSection}
 ${faqItems}
         </div>
         <p class="actions-row">
-          <a href="tel:958442847" class="btn btn-primary" data-source="reparto-faq">Pedir ahora · 958 44 28 47</a>
+          ${orderButton(ordering, { source: 'reparto-faq', phoneText: 'Pedir ahora · 958 44 28 47' })}
         </p>
       </div>
     </section>`;

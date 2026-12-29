@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { readJSON, writeJSON } = require('../lib/json-store');
 
 const AUTH_FILE = 'auth.json';
+const DEFAULT_PASSWORD = 'admin1234';
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
@@ -23,7 +24,7 @@ function initAuth() {
   } else if (process.env.ADMIN_PASSWORD) {
     auth = scryptRecord(process.env.ADMIN_PASSWORD);
   } else {
-    auth = { sha256: sha256('admin1234') };
+    auth = { sha256: sha256(DEFAULT_PASSWORD) };
     console.log('');
     console.log('  ⚠️  Default password: admin1234');
     console.log('  👉  Change it from the admin panel → Configuración');
@@ -45,8 +46,10 @@ function verifyPassword(password) {
   return false;
 }
 
+const hasDefaultPassword = () => verifyPassword(DEFAULT_PASSWORD);
+
 function setPassword(newPassword) {
   writeJSON(AUTH_FILE, scryptRecord(newPassword));
 }
 
-module.exports = { initAuth, verifyPassword, setPassword };
+module.exports = { initAuth, verifyPassword, setPassword, hasDefaultPassword };

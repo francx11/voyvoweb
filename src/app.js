@@ -2,27 +2,50 @@
 // app without opening a port; src/server.js is the real entry point.
 const path = require('path');
 const express = require('express');
-const { PROD, PUBLIC_DIR, FEATURES, NOINDEX } = require('./config');
-const { initAuth } = require('./services/passwords');
+const {
+  PROD,
+  PUBLIC_DIR,
+  FEATURES,
+  NOINDEX,
+  ORDERS_TPV_TOKEN,
+  ORDERS_TEST_MODE,
+} = require('./config');
+const { initAuth, hasDefaultPassword } = require('./services/passwords');
 const { ensureThemeCss } = require('./services/theme-store');
 const securityHeaders = require('./middleware/security-headers');
 const errorHandler = require('./middleware/error-handler');
 
+// Orders carry names, phones and addresses: better not to start than to start
+// with a door that can be guessed.
+function assertSafeToTakeOrders() {
+  if (!FEATURES.ordering || ORDERS_TEST_MODE) return;
+  if (ORDERS_TPV_TOKEN && ORDERS_TPV_TOKEN.length < 32) {
+    throw new Error('ORDERS_TPV_TOKEN: usa 32 caracteres o más, al azar');
+  }
+  if (PROD && hasDefaultPassword()) {
+    throw new Error('Cambia la contraseña del panel (ADMIN_PASSWORD) antes de admitir pedidos');
+  }
+}
+
 function createApp() {
   initAuth();
+  assertSafeToTakeOrders();
   // public/css/theme.css is generated and gitignored, so it may simply not
   // exist on a fresh clone. Write it before express.static can be asked for it.
   ensureThemeCss();
 
   const app = express();
+  app.disable('x-powered-by');
   // Behind Railway's proxy req.ip would be the proxy address and the login
   // rate limit would throttle every visitor as one — trust the first hop.
   if (PROD) app.set('trust proxy', 1);
 
-  app.use(securityHeaders);
+  app.use(securityHeaders());
   // Stripe verifies webhook signatures against the raw body, so this route
   // must be mounted before express.json consumes/reparses the stream.
   if (FEATURES.ordering) app.use('/api/stripe/webhook', require('./routes/stripe-webhook'));
+  // The largest order allowed is far below this; the panel needs more.
+  app.use('/api/orders', express.json({ limit: '64kb' }));
   app.use(express.json({ limit: '1mb' }));
 
   // Registered before express.static so this robots.txt wins over the one in
@@ -43,6 +66,7 @@ function createApp() {
   app.get('/admin', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
   app.get('/admin.html', (_req, res) => res.redirect(301, '/admin'));
 
+  app.use(require('./routes/pages'));
   app.use(express.static(PUBLIC_DIR)); // only public/ — never data/ or src/
 
   app.use('/api', require('./routes/auth'));
@@ -64,6 +88,13 @@ function createApp() {
   if (FEATURES.ordering) {
     app.use('/api/places', require('./routes/places')); // address autocomplete, checkout only
     app.use('/api/orders', require('./routes/orders'));
+    app.use(
+      '/api/online',
+      require('./middleware/require-auth'),
+      require('./routes/online')({ blocked: true })
+    );
+    // Without a token there is no till: the route does not exist.
+    if (ORDERS_TPV_TOKEN) app.use('/api/tpv', require('./routes/tpv'));
   }
 
   app.use(errorHandler);

@@ -78,7 +78,13 @@ ${links}
         </ul>
       </nav>
       <div class="header-actions">
+        <!-- pedidos:si -->
+        <a href="${TEL}" class="nav-tel js-tel-link" data-source="header" aria-label="Llamar: ${PHONE}">${ICON_PHONE}<span class="js-phone">${PHONE}</span></a>
+        <a href="/carta/" class="nav-cta nav-cta--order" data-source="header">Pedir online</a>
+        <!-- /pedidos:si -->
+        <!-- pedidos:no -->
         <a href="${TEL}" class="nav-cta js-order js-tel-link" data-source="header" aria-label="Pedir por teléfono: ${PHONE}">${ICON_PHONE}<span class="nav-cta-label">Pedir</span><span class="nav-cta-phone js-phone">${PHONE}</span></a>
+        <!-- /pedidos:no -->
         <button id="theme-toggle" class="icon-btn theme-toggle" type="button" aria-pressed="false" aria-label="Activar modo oscuro">
           <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
@@ -101,14 +107,21 @@ export const hoursOf = (site) =>
 export const zonesOf = (ordering) =>
   (ordering && ordering.delivery && ordering.delivery.zones) || [];
 
-// Barra fija de móvil: el teléfono, al alcance del pulgar. ui.js la recoge
-// mientras otro botón de llamar está a la vista; sin JavaScript no sale.
+// Barra fija de móvil: pedir, al alcance del pulgar. ui.js la recoge mientras
+// otro botón de pedir está a la vista; sin JavaScript no sale. Los dos juegos de
+// botones van en el HTML y lib/ordering-blocks.js deja el que toca.
 function callBar(path) {
   const [href, label] = path === '/carta/' ? ['/#offers', 'Ofertas'] : ['/carta/', 'Carta'];
   return `
   <nav class="call-bar is-away" aria-label="Pedir">
+    <!-- pedidos:si -->
+    <a href="${TEL}" class="btn btn-outline js-tel-link" data-source="barra-movil">${ICON_PHONE}Llamar</a>
+    <a href="/carta/" class="btn btn-primary" data-source="barra-movil">Pedir online</a>
+    <!-- /pedidos:si -->
+    <!-- pedidos:no -->
     <a href="${href}" class="btn btn-outline">${label}</a>
     <a href="${TEL}" class="btn btn-primary js-order js-tel-link" data-source="barra-movil">${ICON_PHONE}Llamar y pedir</a>
+    <!-- /pedidos:no -->
   </nav>`;
 }
 

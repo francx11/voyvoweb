@@ -43,6 +43,7 @@ router.put('/', requireAuth, (req, res) => {
   const b = req.body || {};
   const previous = read();
   const PHOTO_FIELDS = ['image', 'imageThumb', 'imageAlt'];
+  const dishById = new Map(previous.items.map((i) => [i.id, i.itemId]));
   const photoById = new Map(
     previous.items.map((i) => [
       i.id,
@@ -61,6 +62,8 @@ router.put('/', requireAuth, (req, res) => {
         title: String(i.title || '').slice(0, 80),
         description: String(i.description || '').slice(0, 300),
         ...(photo.image ? photo : {}),
+        // Dish or offer that its «Pedir» button opens.
+        ...(dishById.get(id) ? { itemId: dishById.get(id) } : {}),
       };
     })
     .filter((i) => i.title);

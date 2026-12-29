@@ -63,103 +63,371 @@
     }
   },
   "modifierGroups": {
-    "pizza-mods": {
-      "label": "Personaliza tu pizza",
+    "pizza-masa": {
+      "label": "Masa",
       "required": false,
-      "maxSelect": 3,
+      "none": "Normal",
+      "maxSelect": 1,
       "options": [
         {
-          "id": "mitad",
-          "label": "Mitad y mitad",
-          "price": 1
+          "id": "masa-extrafina",
+          "label": "Masa extrafina",
+          "price": 1,
+          "priceFrom": "extra-masa-extrafina"
         },
         {
           "id": "doble-masa",
           "label": "Doble de masa",
-          "price": 2
-        },
-        {
-          "id": "masa-extrafina",
-          "label": "Masa extrafina",
-          "price": 1
-        },
-        {
-          "id": "borde-queso",
-          "label": "Bordes de queso",
-          "price": 2
-        },
-        {
-          "id": "borde-cheddar-roquefort",
-          "label": "Bordes de cheddar o roquefort",
-          "price": 3
+          "price": 2,
+          "priceFrom": "extra-doble-de-masa"
         }
       ]
     },
-    "pizza-mods-especial": {
-      "label": "Personaliza tu pizza",
+    "pizza-borde": {
+      "label": "Borde",
       "required": false,
-      "maxSelect": 3,
+      "none": "Sin relleno",
+      "maxSelect": 1,
       "options": [
         {
-          "id": "mitad",
-          "label": "Mitad y mitad",
-          "price": 1.5
-        },
-        {
-          "id": "doble-masa",
-          "label": "Doble de masa",
-          "price": 2
-        },
-        {
-          "id": "masa-extrafina",
-          "label": "Masa extrafina",
-          "price": 1
-        },
-        {
           "id": "borde-queso",
-          "label": "Bordes de queso",
-          "price": 2
+          "label": "Borde de queso",
+          "price": 2,
+          "priceFrom": "extra-bordes-de-queso"
         },
         {
-          "id": "borde-cheddar-roquefort",
-          "label": "Bordes de cheddar o roquefort",
-          "price": 3
+          "id": "borde-cheddar",
+          "label": "Borde de cheddar",
+          "price": 3,
+          "priceFrom": "extra-bordes-de-cheddar-o-roquefort"
+        },
+        {
+          "id": "borde-roquefort",
+          "label": "Borde de roquefort",
+          "price": 3,
+          "priceFrom": "extra-bordes-de-cheddar-o-roquefort"
         }
       ]
     },
-    "pizza-mods-gourmet": {
-      "label": "Personaliza tu pizza",
+    "pizza-mitad": {
+      "label": "¿Mitad y mitad?",
       "required": false,
-      "maxSelect": 3,
+      "maxSelect": 1,
       "options": [
         {
           "id": "mitad",
-          "label": "Mitad y mitad",
-          "price": 2
+          "label": "Quiero otra pizza en la mitad",
+          "price": 1,
+          "priceFrom": "extra-mitad-y-mitad:clasica"
+        }
+      ]
+    },
+    "pizza-mitad-especial": {
+      "label": "¿Mitad y mitad?",
+      "required": false,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "mitad",
+          "label": "Quiero otra pizza en la mitad",
+          "price": 1.5,
+          "priceFrom": "extra-mitad-y-mitad:especial"
+        }
+      ]
+    },
+    "pizza-mitad-gourmet": {
+      "label": "¿Mitad y mitad?",
+      "required": false,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "mitad",
+          "label": "Quiero otra pizza en la mitad",
+          "price": 2,
+          "priceFrom": "extra-mitad-y-mitad:gourmet"
+        }
+      ]
+    },
+    "taco-gratinado": {
+      "label": "¿Lo gratinamos?",
+      "required": false,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "gratina-taco",
+          "label": "Gratina tu taco",
+          "price": 2,
+          "priceFrom": "extra-gratina-tu-taco"
+        }
+      ]
+    },
+    "salsa": {
+      "label": "¿Qué salsa?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "salsa-barbacoa",
+          "label": "Barbacoa",
+          "price": 0
         },
         {
-          "id": "doble-masa",
-          "label": "Doble de masa",
-          "price": 2
+          "id": "salsa-miel-mostaza",
+          "label": "Miel y mostaza",
+          "price": 0
         },
         {
-          "id": "masa-extrafina",
-          "label": "Masa extrafina",
-          "price": 1
+          "id": "salsa-yogurt",
+          "label": "Yogurt",
+          "price": 0
         },
         {
-          "id": "borde-queso",
-          "label": "Bordes de queso",
-          "price": 2
+          "id": "salsa-picante",
+          "label": "Picante",
+          "price": 0
         },
         {
-          "id": "borde-cheddar-roquefort",
-          "label": "Bordes de cheddar o roquefort",
-          "price": 3
+          "id": "salsa-cheddar",
+          "label": "Cheddar",
+          "price": 0
+        },
+        {
+          "id": "salsa-burger",
+          "label": "Burger",
+          "price": 0
+        },
+        {
+          "id": "salsa-gaucha",
+          "label": "Gaucha",
+          "price": 0
+        },
+        {
+          "id": "salsa-mayonesa",
+          "label": "Mayonesa",
+          "price": 0
+        }
+      ]
+    },
+    "bebida-lata": {
+      "label": "¿Qué bebida?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "bebida-coca-cola",
+          "label": "Coca Cola",
+          "price": 0
+        },
+        {
+          "id": "bebida-coca-cola-zero",
+          "label": "Coca Cola Zero",
+          "price": 0
+        },
+        {
+          "id": "bebida-fanta-naranja",
+          "label": "Fanta naranja",
+          "price": 0
+        },
+        {
+          "id": "bebida-aquarius-limon",
+          "label": "Aquarius limón",
+          "price": 0
+        },
+        {
+          "id": "bebida-aquarius-naranja",
+          "label": "Aquarius naranja",
+          "price": 0
+        },
+        {
+          "id": "bebida-fuze-tea-maracuya",
+          "label": "Fuze tea maracuyá",
+          "price": 0
+        },
+        {
+          "id": "bebida-cerveza-alhambra",
+          "label": "Cerveza Alhambra",
+          "price": 0
+        }
+      ]
+    },
+    "gratinado-normal": {
+      "label": "¿Qué gratinado?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "gr-benji",
+          "label": "Gratinado Benji",
+          "price": 0
+        },
+        {
+          "id": "gr-bbq",
+          "label": "Gratinado Bbq",
+          "price": 0
+        },
+        {
+          "id": "gr-4-quesos",
+          "label": "Gratinado 4 quesos",
+          "price": 0
+        },
+        {
+          "id": "gr-cheddar",
+          "label": "Gratinado Cheddar",
+          "price": 0
+        }
+      ]
+    },
+    "gratinado-especial": {
+      "label": "¿Qué gratinado?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "gr-kebab",
+          "label": "Gratinado Kebab",
+          "price": 0
+        },
+        {
+          "id": "gr-burger",
+          "label": "Gratinado Burger",
+          "price": 0
+        },
+        {
+          "id": "gr-supremo",
+          "label": "Gratinado Supremo",
+          "price": 0
+        },
+        {
+          "id": "gr-goat",
+          "label": "Gratinado Goat",
+          "price": 0
+        },
+        {
+          "id": "gr-ranchero",
+          "label": "Gratinado Ranchero",
+          "price": 0
+        }
+      ]
+    },
+    "pizza-infantil": {
+      "label": "¿Qué pizza?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "infantil-margarita",
+          "label": "Margarita",
+          "price": 0
+        },
+        {
+          "id": "infantil-york",
+          "label": "York",
+          "price": 0
+        }
+      ]
+    },
+    "taco-menu": {
+      "label": "¿Lo quieres en menú?",
+      "required": false,
+      "itemPrice": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "combo-hazlo-menu-patatas-bebida",
+          "label": "Taco: hazlo menú (patatas + bebida)",
+          "price": 0,
+          "asks": "bebida-lata"
+        }
+      ]
+    },
+    "salsa-encima": {
+      "label": "¿Salsa por encima?",
+      "required": false,
+      "none": "Sin salsa por encima",
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "encima-barbacoa",
+          "label": "Salsa barbacoa por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-miel-mostaza",
+          "label": "Salsa miel y mostaza por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-yogurt",
+          "label": "Salsa yogurt por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-picante",
+          "label": "Salsa picante por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-cheddar",
+          "label": "Salsa cheddar por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-burger",
+          "label": "Salsa burger por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-gaucha",
+          "label": "Salsa gaucha por encima",
+          "price": 0.5
+        },
+        {
+          "id": "encima-mayonesa",
+          "label": "Salsa mayonesa por encima",
+          "price": 0.5
         }
       ]
     }
   },
+  "offers": [
+    {
+      "id": "oferta-familiar-clasica",
+      "sizeId": "fam",
+      "tiers": [
+        "clasica"
+      ],
+      "count": 1
+    },
+    {
+      "id": "oferta-familiar-especial",
+      "sizeId": "fam",
+      "tiers": [
+        "especial"
+      ],
+      "count": 1
+    },
+    {
+      "id": "oferta-3-pizzas-pequenas",
+      "sizeId": "peq",
+      "tiers": [
+        "clasica",
+        "especial"
+      ],
+      "count": 3,
+      "max": {
+        "especial": 1
+      },
+      "coversHalf": true
+    },
+    {
+      "id": "oferta-churrillos",
+      "label": "Churrillos a 2 € con una familiar",
+      "itemId": "postre-churrillos-de-pizza-10u",
+      "withSize": "fam",
+      "price": 2,
+      "delivery": true
+    }
+  ],
   "delivery": {
     "fee": 2,
     "minimum": 8,
@@ -173,8 +441,12 @@
       "Ambroz"
     ],
     "zoneTerms": {
-      "Santa Fe": { "minimum": 8 },
-      "El Jau": { "minimum": 8 }
+      "Santa Fe": {
+        "minimum": 8
+      },
+      "El Jau": {
+        "minimum": 8
+      }
     }
   },
   "schedule": {
@@ -235,5 +507,10 @@
   },
   "holidayDates": [],
   "closedDates": [],
-  "forceOpen": true
+  "forceOpen": false,
+  "suggestions": [
+    "pic-pizza-de-ajo",
+    "pic-croquetas-jamon-serrano",
+    "patatas-fritas"
+  ]
 }

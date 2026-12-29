@@ -23,6 +23,19 @@ module.exports = [
     },
   },
   {
+    files: ['cloudflare/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      globals: { ...globals.serviceworker, structuredClone: 'readonly' },
+    },
+  },
+  {
+    files: ['cloudflare/shims/*.cjs'],
+    languageOptions: { ecmaVersion: 2023, sourceType: 'commonjs', globals: globals.node },
+  },
+  { ignores: ['cloudflare/.wrangler/**'] },
+  {
     files: ['tests/**/*.js'],
     languageOptions: {
       ecmaVersion: 2023,

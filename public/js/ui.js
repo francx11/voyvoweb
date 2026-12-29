@@ -341,6 +341,9 @@
     }
     return null;
   }
+  // Also for the ordering menu, whose hours come from the server.
+  window.VV = window.VV || {};
+  window.VV.openStatus = openStatusText;
   var statusEl = document.querySelector('[data-open-status]');
   if (statusEl) {
     var syncStatus = function () {
@@ -355,7 +358,8 @@
   }
 
   /* ── Barra de llamar (móvil) ───────────────────────────
-     Se aparta mientras hay otro botón de llamar a la vista. */
+     Se aparta mientras hay otro botón de pedir a la vista: el de pedir online
+     o, sin pedidos online, el de llamar. */
   var callBar = document.querySelector('.call-bar');
   if (callBar) {
     var seen = [];
@@ -366,7 +370,8 @@
       });
       callBar.classList.toggle('is-away', seen.length > 0);
     });
-    var callButtons = document.querySelectorAll('main .btn[href^="tel:"], .footer-call');
+    var callButtons = document.querySelectorAll(callBar.querySelector('.btn-primary[href="/carta/"]')
+      ? '.hero-order' : 'main .btn[href^="tel:"], .footer-call');
     if (callIo) callButtons.forEach(function (el) { callIo.observe(el); });
     if (!callIo || !callButtons.length) callBar.classList.remove('is-away');
   }
