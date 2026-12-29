@@ -18,7 +18,7 @@ const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
 // The bearer says it is a till of the shop; X-Till, which one.
 router.use((req, res, next) => {
   const sent = String(req.headers.authorization || '').replace(/^Bearer /, '');
-  if (!crypto.timingSafeEqual(digest(sent), digest(ORDERS_TPV_TOKEN))) {
+  if (!ORDERS_TPV_TOKEN || !crypto.timingSafeEqual(digest(sent), digest(ORDERS_TPV_TOKEN))) {
     return res.status(401).json({ error: 'Token no válido' });
   }
   res.set('Cache-Control', 'no-store');

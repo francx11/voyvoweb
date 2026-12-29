@@ -5,17 +5,21 @@ Lectura del código y pruebas en local. No es una auditoría externa ni asesoram
 
 ## Qué se encontró y se arregló
 
-| Gravedad | Problema                                                                                   | Arreglo                                                                                                   |
-| -------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| Alta     | Reenviar un pedido (corte de conexión) creaba otro                                         | Clave por pedido (`Idempotency-Key`), obligatoria: la misma clave devuelve el mismo pedido                |
-| Alta     | Dos cajas conectadas a la vez metían el mismo pedido dos veces                             | La web atiende a una sola caja (`X-Till`); índice único en la base de datos del TPV                       |
-| Alta     | Se podía arrancar en producción con la contraseña `admin1234`, que da acceso a los pedidos | Con pedidos encendidos el servidor no arranca con ella, ni con un token de caja de menos de 32 caracteres |
-| Media    | «Más tiempo» repetido sumaba los minutos dos veces                                         | La caja manda la hora que veía; si ya cambió, no se suma                                                  |
-| Media    | Un programa con muchas conexiones y teléfonos podía llenar la caja de pedidos              | Cálculo obligatorio por pedido, límite por red (también IPv6) y tope de 15 pedidos esperando              |
-| Media    | Cualquiera podía gastar la cuota de Google desde el buscador de direcciones                | 60 búsquedas cada 15 min por visitante; los errores de Google ya no salen a la web                        |
-| Media    | Sin política de contenido (CSP) en el servidor                                             | CSP sin scripts ajenos, HSTS y permisos cerrados                                                          |
-| Media    | Tres avisos en dependencias (`body-parser`, `qs`, `semver`)                                | Actualizadas; `pnpm audit --prod` sin avisos                                                              |
-| Baja     | Caracteres de control en nombre y notas, que acaban en pantalla y ticket                   | Se quitan al recibir el pedido                                                                            |
+| Gravedad | Problema                                                                                                     | Arreglo                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Alta     | Reenviar un pedido (corte de conexión) creaba otro                                                           | Clave por pedido (`Idempotency-Key`), obligatoria: la misma clave devuelve el mismo pedido                |
+| Alta     | Dos cajas conectadas a la vez metían el mismo pedido dos veces                                               | La web atiende a una sola caja (`X-Till`); índice único en la base de datos del TPV                       |
+| Alta     | Se podía arrancar en producción con la contraseña `admin1234`, que da acceso a los pedidos                   | Con pedidos encendidos el servidor no arranca con ella, ni con un token de caja de menos de 32 caracteres |
+| Alta     | En Cloudflare, sin el token de la caja puesto, cualquiera podía leer los pedidos (no llegó a publicarse así) | Sin token de 32 caracteres no arranca, y la puerta de la caja rechaza todo                                |
+| Media    | «Más tiempo» repetido sumaba los minutos dos veces                                                           | La caja manda la hora que veía; si ya cambió, no se suma                                                  |
+| Media    | Un programa con muchas conexiones y teléfonos podía llenar la caja de pedidos                                | Cálculo obligatorio por pedido, límite por red (también IPv6) y tope de 15 pedidos esperando              |
+| Media    | Cualquiera podía gastar la cuota de Google desde el buscador de direcciones                                  | 60 búsquedas cada 15 min por visitante; los errores de Google ya no salen a la web                        |
+| Media    | Sin política de contenido (CSP) en el servidor                                                               | CSP sin scripts ajenos, HSTS y permisos cerrados                                                          |
+| Media    | Tres avisos en dependencias (`body-parser`, `qs`, `semver`)                                                  | Actualizadas; `pnpm audit --prod` sin avisos                                                              |
+| Baja     | Caracteres de control en nombre y notas, que acaban en pantalla y ticket                                     | Se quitan al recibir el pedido                                                                            |
+
+`/pedir/datos.json` es público y lleva la carta y los ajustes tal cual, también desde qué importe se llama al
+cliente. Se acepta: son los mismos ficheros de `data/`, que ya son públicos en GitHub, y nunca llevan datos de clientes.
 
 Se revisó y estaba bien: los precios los pone el servidor, los datos del cliente se escapan al pintarlos,
 el estado del pedido no enseña nombre ni teléfono y pide una clave de 128 bits, y el panel usa cookie

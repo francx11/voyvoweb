@@ -2,10 +2,16 @@
 // (cloudflare/worker.mjs). Pages, menu and photos are published apart as static
 // files and there is no admin panel here: the partners' panel has its own door.
 const express = require('express');
+const { ORDERS_TPV_TOKEN, ORDERS_TEST_MODE } = require('./config');
 const errorHandler = require('./middleware/error-handler');
 
 // `fromPanel(req)`: whether the request comes from the partners' panel.
 function createOrdersApp({ fromPanel }) {
+  // Without a till there is nobody to accept an order, and with a guessable token
+  // anybody could read them: better not to start.
+  if (!ORDERS_TEST_MODE && ORDERS_TPV_TOKEN.length < 32) {
+    throw new Error('ORDERS_TPV_TOKEN: falta o tiene menos de 32 caracteres');
+  }
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // the worker writes the visitor's address itself

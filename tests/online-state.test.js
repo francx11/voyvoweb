@@ -261,3 +261,20 @@ test('the store on Cloudflare keeps one row per order and survives a restart', a
   assert.equal(store.read('menu.json').length, 1); // nobody changes the menu by accident
   assert.throws(() => store.write('menu.json', []));
 });
+
+test('orders app: without a strong till token it does not start', () => {
+  const { spawnSync } = require('node:child_process');
+  const start = (token, trial = 'false') =>
+    spawnSync(
+      process.execPath,
+      ['-e', "require('./src/orders-app').createOrdersApp({ fromPanel: () => false })"],
+      {
+        cwd: require('node:path').join(__dirname, '..'),
+        env: { ...process.env, ORDERS_TPV_TOKEN: token, ORDERS_TEST_MODE: trial },
+      }
+    ).status;
+  assert.notEqual(start(''), 0);
+  assert.notEqual(start('corto'), 0);
+  assert.equal(start('x'.repeat(32)), 0);
+  assert.equal(start('prueba', 'true'), 0);
+});
