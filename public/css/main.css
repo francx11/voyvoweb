@@ -1399,6 +1399,7 @@ button.dish-carousel-name:hover { color: var(--tomato); }
 .faq-list details[open] summary::after { transform: rotate(45deg); }
 .faq-list summary:hover { color: var(--tomato); }
 .faq-list details p { color: var(--ink-soft); padding-top: 0.5rem; max-width: 62ch; }
+.faq-list details p a { color: var(--tomato); font-weight: 600; }
 
 /* ── Contact ── */
 .contact-form-title { font-family: var(--heading); font-weight: 700; font-size: clamp(1.7rem, 3.6vw, 2.4rem); line-height: 1; text-transform: uppercase; margin: 2.4rem 0 1.2rem; }
