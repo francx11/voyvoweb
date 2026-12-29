@@ -16,21 +16,25 @@
 
   var STATUS_LABELS = {
     pending_payment: 'Esperando confirmación del pago…',
+    to_confirm: 'Te llamamos para confirmarlo',
     confirmed: '¡Pedido confirmado!',
     preparing: 'En preparación',
     ready: 'Listo para recoger',
     out_for_delivery: 'En reparto',
     delivered: 'Entregado',
-    expired: 'Pago no completado',
+    expired: 'No se pudo confirmar',
     cancelled: 'Cancelado',
   };
   // Statuses reached once payment/confirmation has gone through: the
   // customer's cart is spent and should be emptied (mirrors what cart.js
   // already does immediately for pay-on-receipt orders).
-  var POST_PAYMENT_STATUSES = ['confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered'];
+  var POST_PAYMENT_STATUSES = ['to_confirm', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered'];
+  // Nothing left to wait for: the page stops asking the server.
+  var FINAL_STATUSES = ['delivered', 'expired', 'cancelled'];
+  var ACTIVE_POLL_MS = 15000;
 
   function statusClass(status) {
-    if (status === 'pending_payment') return 'order-status-pending';
+    if (status === 'pending_payment' || status === 'to_confirm') return 'order-status-pending';
     if (POST_PAYMENT_STATUSES.indexOf(status) !== -1) {
       return status === 'delivered' ? 'order-status-done' : 'order-status-active';
     }
@@ -42,7 +46,11 @@
   }
 
   function paymentLabel(order) {
-    if (order.paymentMethod !== 'stripe') return 'Pago al recibir';
+    if (order.paymentMethod !== 'stripe') {
+      var place = order.fulfillmentType === 'delivery' ? 'en la puerta' : 'en el local';
+      if (order.payAtDoor === 'card') return 'Pagas con tarjeta ' + place;
+      return 'Pagas en efectivo ' + place + (order.cashWith ? ' (llevamos cambio de ' + order.cashWith + ' €)' : '');
+    }
     if (order.paymentStatus === 'paid') return 'Pagado con tarjeta';
     if (order.paymentStatus === 'refunded') return 'Pago devuelto a tu tarjeta';
     return 'Pago con tarjeta sin completar';
@@ -137,6 +145,14 @@
       '<p class="order-status-line ' + statusClass(order.status) + '">' +
         esc(STATUS_LABELS[order.status] || order.status) +
       '</p>' +
+      (order.status === 'to_confirm'
+        ? '<p class="order-meta">Ten el teléfono a mano: en cuanto hablemos contigo, empezamos a prepararlo. ' +
+          'Si tienes prisa, llámanos al <a href="tel:958442847">958 44 28 47</a>.</p>'
+        : '') +
+      (order.status === 'expired'
+        ? '<p class="order-meta">No hemos preparado nada y no tienes que pagar. ' +
+          'Si aún lo quieres, llámanos al <a href="tel:958442847">958 44 28 47</a>.</p>'
+        : '') +
       (order.cancelReason
         ? '<p class="order-meta">Motivo: ' + esc(order.cancelReason) + '</p>'
         : '') +
@@ -168,6 +184,7 @@
     return { id: p.get('id'), token: p.get('t') };
   }
 
+  var pollTimer = null;
   function poll(id, token) {
     fetch('/api/orders/' + encodeURIComponent(id) + '/status?t=' + encodeURIComponent(token))
       .then(function (r) {
@@ -178,7 +195,10 @@
       .then(function (order) {
         if (!order) return;
         renderOrder(order, id, token);
-        if (order.status === 'pending_payment') setTimeout(function () { poll(id, token); }, POLL_MS);
+        clearTimeout(pollTimer);
+        if (FINAL_STATUSES.indexOf(order.status) !== -1) return;
+        pollTimer = setTimeout(function () { poll(id, token); },
+          order.status === 'pending_payment' ? POLL_MS : ACTIVE_POLL_MS);
       })
       .catch(renderError);
   }

@@ -150,7 +150,7 @@ router.get('/config', (_req, res) => {
       zones: (cfg.delivery && cfg.delivery.zones) || [],
       zoneTerms: (cfg.delivery && cfg.delivery.zoneTerms) || {},
     },
-    stripeEnabled: enabled && stripeClient.isConfigured(),
+    stripeEnabled: enabled && FEATURES.onlinePayment && stripeClient.isConfigured(),
     cancelWindowMinutes: Math.round(ORDER_CANCEL_WINDOW / 60000),
   });
 });

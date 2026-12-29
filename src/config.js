@@ -18,6 +18,10 @@ module.exports = {
   // it overrides `enabled` in ordering.json, never the other way round.
   FEATURES: {
     ordering: process.env.ORDERING_ENABLED === 'true',
+    // Card payment on the website (Stripe). Off on purpose: customers pay at
+    // the door, in cash or on the courier's card terminal. Having Stripe keys
+    // in .env is not enough to turn it on.
+    onlinePayment: process.env.ORDERING_ONLINE_PAYMENT === 'true',
   },
 
   // Quién es este negocio en las fuentes de fuera. Vive aquí y no en
@@ -79,6 +83,13 @@ module.exports = {
   ORDER_RETENTION_DAYS: 90,
   ORDER_MAX_FAILS: 10, // orders per IP per window
   ORDER_WINDOW: 15 * 60 * 1000,
+  // Fake-order control (src/services/order-guard.js)
+  BLOCKED_PHONES_FILE: 'blocked-phones.json',
+  ORDER_CONFIRM_NEW: process.env.ORDER_CONFIRM_NEW !== 'false', // call first-time customers
+  ORDER_CONFIRM_TTL: 45 * 60 * 1000, // nobody confirmed it: expires, never reaches the kitchen
+  ORDER_MAX_ACTIVE_PER_PHONE: Number(process.env.ORDER_MAX_ACTIVE_PER_PHONE) || 2,
+  ORDER_REVIEW_TOTAL: 60, // € from which even a known customer gets a call
+  ORDER_BLOCK_DAYS: 180,
   ORDER_CANCEL_WINDOW: 5 * 60 * 1000, // customer self-cancel, no questions asked
   PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL || 'http://localhost:3000',
 

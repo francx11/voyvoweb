@@ -3,7 +3,12 @@
 // writeJSON), so the event loop serializes mutations. Callers doing network
 // I/O (Stripe) must finish it BEFORE calling updateOrder/applyTransition.
 const crypto = require('crypto');
-const { ORDERS_FILE, ORDER_PENDING_TTL, ORDER_RETENTION_DAYS } = require('../config');
+const {
+  ORDERS_FILE,
+  ORDER_CONFIRM_TTL,
+  ORDER_PENDING_TTL,
+  ORDER_RETENTION_DAYS,
+} = require('../config');
 const { readJSON, writeJSON } = require('../lib/json-store');
 const { madridParts } = require('./ordering-schedule');
 
@@ -14,6 +19,7 @@ const empty = () => ({ seq: 0, orders: [] });
 // staff can go confirmed→ready without clicking through every step.
 const TRANSITIONS = {
   pending_payment: ['confirmed', 'expired', 'cancelled'],
+  to_confirm: ['confirmed', 'expired', 'cancelled'],
   confirmed: ['preparing', 'ready', 'out_for_delivery', 'delivered', 'cancelled'],
   preparing: ['ready', 'out_for_delivery', 'delivered', 'cancelled'],
   ready: ['delivered', 'cancelled'],
@@ -24,22 +30,31 @@ const TRANSITIONS = {
 };
 
 // Statuses the admin panel may set by hand (webhook/expiry set the rest).
-const ADMIN_STATUSES = ['preparing', 'ready', 'out_for_delivery', 'delivered', 'cancelled'];
+// 'confirmed' is only for orders waiting for the phone call (see the route).
+const ADMIN_STATUSES = [
+  'confirmed',
+  'preparing',
+  'ready',
+  'out_for_delivery',
+  'delivered',
+  'cancelled',
+];
+
+// How long an order may wait in each unconfirmed status before it expires.
+const WAIT_TTL = { pending_payment: ORDER_PENDING_TTL, to_confirm: ORDER_CONFIRM_TTL };
 
 function load() {
   const db = readJSON(ORDERS_FILE, null);
   return db && Array.isArray(db.orders) ? db : empty();
 }
 
-// Expire stale unpaid Stripe orders and drop ancient history. Mutates db;
+// Expire stale unpaid or unconfirmed orders and drop ancient history. Mutates db;
 // returns true when something changed and the file needs rewriting.
 function maintain(db, now = Date.now()) {
   let dirty = false;
   for (const order of db.orders) {
-    if (
-      order.status === 'pending_payment' &&
-      now - Date.parse(order.createdAt) > ORDER_PENDING_TTL
-    ) {
+    const ttl = WAIT_TTL[order.status];
+    if (ttl && now - Date.parse(order.createdAt) > ttl) {
       order.status = 'expired';
       order.events.push({ at: new Date(now).toISOString(), status: 'expired' });
       dirty = true;
@@ -54,12 +69,21 @@ function maintain(db, now = Date.now()) {
   return dirty;
 }
 
-function createOrder({ customer, fulfillment, paymentMethod, pricing }) {
+function createOrder({
+  customer,
+  fulfillment,
+  paymentMethod,
+  payAtDoor,
+  cashWith,
+  pricing,
+  reviewReasons = [],
+}) {
   const db = load();
   maintain(db);
   db.seq += 1;
   const now = new Date().toISOString();
-  const status = paymentMethod === 'stripe' ? 'pending_payment' : 'confirmed';
+  let status = reviewReasons.length ? 'to_confirm' : 'confirmed';
+  if (paymentMethod === 'stripe') status = 'pending_payment';
   const order = {
     id: crypto.randomUUID(),
     code: 'VV-' + String(db.seq).padStart(3, '0'),
@@ -69,7 +93,10 @@ function createOrder({ customer, fulfillment, paymentMethod, pricing }) {
     payment: {
       method: paymentMethod,
       status: paymentMethod === 'stripe' ? 'pending' : 'on_receipt',
+      ...(payAtDoor ? { payAtDoor } : {}),
+      ...(cashWith ? { cashWith } : {}),
     },
+    ...(reviewReasons.length ? { reviewReasons } : {}),
     customer,
     fulfillment,
     items: pricing.items,
@@ -84,7 +111,9 @@ function createOrder({ customer, fulfillment, paymentMethod, pricing }) {
 }
 
 function getOrder(id) {
-  return load().orders.find((o) => o.id === id) || null;
+  const db = load();
+  if (maintain(db)) writeJSON(ORDERS_FILE, db);
+  return db.orders.find((o) => o.id === id) || null;
 }
 
 // Synchronous read→mutate→write. `fn` MUST NOT await; it receives the fresh

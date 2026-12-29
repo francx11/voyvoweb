@@ -226,7 +226,7 @@
 
   function getSelectedFulfillmentType() {
     var checked = document.querySelector('input[name="fulfillment"]:checked');
-    return checked ? checked.value : 'pickup';
+    return checked ? checked.value : 'delivery';
   }
 
   function renderDrawer() {
@@ -309,57 +309,71 @@
       (windows ? ' Hoy abrimos: ' + esc(windows) + '.' : '') + '</p>';
   }
 
+  function choiceHtml(name, value, title, hint, checked) {
+    return '<label class="cart-choice"><input type="radio" name="' + name + '" value="' + value + '"' +
+      (checked ? ' checked' : '') + '><span class="cart-choice-text"><strong>' + title + '</strong>' +
+      '<span class="cart-choice-hint" id="vv-hint-' + name + '-' + value + '">' + hint + '</span></span></label>';
+  }
+
+  function fieldHtml(id, label, control) {
+    return '<div class="field" data-field="' + id + '"><label for="' + id + '">' + label + '</label>' + control +
+      '<p class="cart-field-error" id="' + id + '-error" hidden></p></div>';
+  }
+
+  // Order of the form = order of the customer's decisions: how, where, who,
+  // how they pay. Payment is always at the door (or the counter); the card
+  // option on the website only shows if the server has it switched on.
   function checkoutFormHtml() {
     var zones = (orderingConfig.delivery && orderingConfig.delivery.zones) || [];
-    var stripeEnabled = !!orderingConfig.stripeEnabled;
+    var fee = Number((orderingConfig.delivery || {}).fee || 0);
     return '<form class="cart-checkout" id="vv-checkout-form" novalidate>' +
       (orderingConfig.open === false ? closedBannerHtml() : '') +
-      '<div class="field"><label for="vv-c-name">Nombre</label>' +
-        '<input type="text" id="vv-c-name" name="name" autocomplete="name" autocapitalize="words" required></div>' +
-      '<div class="field"><label for="vv-c-phone">Teléfono</label>' +
-        '<input type="tel" id="vv-c-phone" name="phone" autocomplete="tel" required></div>' +
-      '<div class="field"><label for="vv-c-email">Email (opcional)</label>' +
-        '<input type="email" id="vv-c-email" name="email" autocomplete="email">' +
-        '<p class="cart-delivery-note">Para avisarte si hay algún problema con tu pedido.</p></div>' +
-      '<fieldset class="cart-fulfillment"><legend>¿Cómo lo quieres?</legend>' +
-        '<label class="cart-radio"><input type="radio" name="fulfillment" value="pickup" checked> Recogida</label>' +
-        '<label class="cart-radio"><input type="radio" name="fulfillment" value="delivery"> Domicilio</label>' +
-      '</fieldset>' +
-      '<div class="cart-delivery-fields" id="vv-c-delivery-fields" hidden>' +
-        '<div class="field"><label for="vv-c-zone">Zona</label>' +
-          '<select id="vv-c-zone" name="zone">' +
-            '<option value="">Selecciona tu zona</option>' +
+      '<fieldset class="cart-fulfillment"><legend>¿Cómo lo quieres?</legend><div class="cart-choices">' +
+        choiceHtml('fulfillment', 'delivery', 'A domicilio', fee ? 'Envío ' + formatPrice(fee) : 'Envío gratis', true) +
+        choiceHtml('fulfillment', 'pickup', 'Lo recojo', 'En el local, sin envío', false) +
+      '</div></fieldset>' +
+      '<div class="cart-delivery-fields" id="vv-c-delivery-fields">' +
+        fieldHtml('vv-c-zone', 'Pueblo',
+          '<select id="vv-c-zone" name="zone" autocomplete="off">' +
+            '<option value="">Elige tu pueblo</option>' +
             zones.map(function (z) { return '<option value="' + esc(z) + '">' + esc(z) + '</option>'; }).join('') +
-          '</select></div>' +
-        '<div class="field"><label for="vv-c-address">Dirección</label>' +
+          '</select>') +
+        fieldHtml('vv-c-address', 'Calle y número',
           '<div class="cart-address-wrap">' +
-            '<input type="text" id="vv-c-address" name="address" autocomplete="off">' +
+            '<input type="text" id="vv-c-address" name="address" autocomplete="street-address" maxlength="150">' +
             '<ul class="cart-address-suggestions" id="vv-c-address-suggestions" hidden></ul>' +
-          '</div>' +
-        '</div>' +
-        '<label class="cart-radio" id="vv-c-terminal-wrap" hidden>' +
-          '<input type="checkbox" id="vv-c-terminal"> Necesito datáfono para pagar con tarjeta al recibir</label>' +
+          '</div>') +
+        fieldHtml('vv-c-door', 'Piso y puerta (opcional)',
+          '<input type="text" id="vv-c-door" name="door" autocomplete="off" maxlength="40" placeholder="Ej.: 2.º B">') +
         '<p class="cart-delivery-note" id="vv-c-delivery-note"></p>' +
       '</div>' +
-      '<div class="field"><label for="vv-c-notes">Notas del pedido</label>' +
-        '<textarea id="vv-c-notes" name="notes" maxlength="300" placeholder="Instrucciones para el reparto o la recogida"></textarea></div>' +
-      '<fieldset class="cart-payment"><legend>Pago</legend>' +
-        (stripeEnabled
-          ? '<label class="cart-radio"><input type="radio" name="paymentMethod" value="stripe" checked> Pagar con tarjeta</label>'
-          : '') +
-        '<label class="cart-radio"><input type="radio" name="paymentMethod" value="on_receipt"' +
-          (stripeEnabled ? '' : ' checked') + '> Pagar al recibir</label>' +
-      '</fieldset>' +
+      fieldHtml('vv-c-name', 'Nombre',
+        '<input type="text" id="vv-c-name" name="name" autocomplete="name" autocapitalize="words" maxlength="80">') +
+      fieldHtml('vv-c-phone', 'Teléfono',
+        '<input type="tel" id="vv-c-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20">' +
+        '<p class="cart-delivery-note">Si es tu primer pedido por la web, te llamaremos para confirmarlo.</p>') +
+      '<fieldset class="cart-payment"><legend>¿Cómo vas a pagar?</legend><div class="cart-choices">' +
+        choiceHtml('payment', 'cash', 'Efectivo', '', true) +
+        choiceHtml('payment', 'card', 'Tarjeta', '', false) +
+        (orderingConfig.stripeEnabled ? choiceHtml('payment', 'stripe', 'Pagar ahora', 'Con tarjeta, en la web', false) : '') +
+      '</div></fieldset>' +
+      '<div class="field" id="vv-c-cash-wrap"><label for="vv-c-cash">¿Necesitas cambio?</label>' +
+        '<select id="vv-c-cash" name="cashWith"></select></div>' +
+      fieldHtml('vv-c-notes', 'Notas (opcional)',
+        '<textarea id="vv-c-notes" name="notes" maxlength="300" rows="2" placeholder="Ej.: el telefonillo no funciona"></textarea>') +
+      // Trap for form-filling programs: out of sight and out of the tab order.
+      '<div class="cart-trap" aria-hidden="true"><label for="vv-c-website">No rellenar</label>' +
+        '<input type="text" id="vv-c-website" name="vv_website" tabindex="-1" autocomplete="off"></div>' +
     '</form>';
   }
 
   function checkoutFooterHtml() {
     var cancelMin = orderingConfig.cancelWindowMinutes || 5;
     return '<div class="cart-total-row"><span>Total</span><span id="vv-c-total">' + formatPrice(cartSubtotal()) + '</span></div>' +
-      '<p class="cart-cancel-notice">Puedes cancelar tu pedido gratis durante los primeros ' + cancelMin +
-        ' minutos desde la confirmación. Pasado ese tiempo, llámanos si necesitas ayuda.</p>' +
-      '<p class="cart-error" id="vv-c-error" hidden></p>' +
-      '<button type="submit" form="vv-checkout-form" class="btn btn-primary cart-submit" id="vv-c-submit">Confirmar pedido</button>';
+      '<p class="cart-why" id="vv-c-why" role="status" hidden></p>' +
+      '<p class="cart-error" id="vv-c-error" role="alert" hidden></p>' +
+      '<button type="submit" form="vv-checkout-form" class="btn btn-primary cart-submit" id="vv-c-submit">Hacer pedido</button>' +
+      '<p class="cart-cancel-notice">Pagas al recibirlo. Puedes cancelarlo gratis durante ' + cancelMin + ' minutos.</p>';
   }
 
   function buildCheckout() {
@@ -368,31 +382,70 @@
     footerEl.hidden = false;
     checkoutBuilt = true;
     $('#vv-checkout-form').addEventListener('submit', onSubmitOrder);
+    $('#vv-checkout-form').addEventListener('input', function (e) { setFieldError(e.target.id, ''); });
     $$('input[name="fulfillment"]').forEach(function (r) { r.addEventListener('change', onFulfillmentChange); });
-    $$('input[name="paymentMethod"]').forEach(function (r) { r.addEventListener('change', updateTerminalVisibility); });
+    $$('input[name="payment"]').forEach(function (r) { r.addEventListener('change', updateCheckoutDerived); });
     wireAddressAutocomplete();
     onFulfillmentChange();
   }
 
   function onFulfillmentChange() {
     var type = getSelectedFulfillmentType();
-    var deliveryFields = $('#vv-c-delivery-fields');
-    if (deliveryFields) deliveryFields.hidden = type !== 'delivery';
-    updateTerminalVisibility();
+    $('#vv-c-delivery-fields').hidden = type !== 'delivery';
+    $('#vv-hint-payment-cash').textContent = type === 'delivery' ? 'Al repartidor, en la puerta' : 'Al recogerlo';
+    $('#vv-hint-payment-card').textContent = type === 'delivery' ? 'El repartidor lleva datáfono' : 'En el local, al recogerlo';
     renderLines(); // re-highlight lines blocked for the newly chosen type
     updateCheckoutDerived();
   }
 
-  // Datáfono only matters when the courier will collect payment in person:
-  // a delivery order paid on receipt. Prepaid-by-card or pickup orders hide it.
-  function updateTerminalVisibility() {
-    var wrap = $('#vv-c-terminal-wrap');
-    if (!wrap) return;
-    var type = getSelectedFulfillmentType();
-    var payMethod = (document.querySelector('input[name="paymentMethod"]:checked') || {}).value || 'on_receipt';
-    var show = type === 'delivery' && payMethod === 'on_receipt';
+  function getSelectedPayment() {
+    var checked = document.querySelector('input[name="payment"]:checked');
+    return checked ? checked.value : 'cash';
+  }
+
+  // Only banknotes that cover the total, so the courier leaves with change.
+  function updateCashOptions(total) {
+    var wrap = $('#vv-c-cash-wrap');
+    var show = getSelectedPayment() === 'cash' && getSelectedFulfillmentType() === 'delivery';
     wrap.hidden = !show;
-    if (!show) { var box = $('#vv-c-terminal'); if (box) box.checked = false; }
+    if (!show) return;
+    var select = $('#vv-c-cash');
+    var current = select.value;
+    var notes = [10, 20, 50, 100].filter(function (n) { return n > total; }).slice(0, 3);
+    select.innerHTML = '<option value="">No, pago justo</option>' + notes.map(function (n) {
+      return '<option value="' + n + '">Pagaré con ' + n + ' € (cambio: ' + formatPrice(round2(n - total)) + ')</option>';
+    }).join('');
+    if (notes.indexOf(Number(current)) !== -1) select.value = current;
+  }
+
+  function setFieldError(id, message) {
+    var el = id && document.getElementById(id + '-error');
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = !message;
+    var input = document.getElementById(id);
+    if (message) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', id + '-error'); }
+    else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }
+  }
+
+  // Says what is missing next to each field and takes the customer to the
+  // first one. The server validates again: this is only to help.
+  function validateCheckout() {
+    var value = function (id) { return $('#' + id).value.trim(); };
+    var delivery = getSelectedFulfillmentType() === 'delivery';
+    var errors = {
+      'vv-c-zone': delivery && !value('vv-c-zone') ? 'Elige tu pueblo' : '',
+      'vv-c-address': delivery && value('vv-c-address').length < 5 ? 'Escribe la calle y el número' : '',
+      'vv-c-name': value('vv-c-name').length < 2 ? 'Escribe tu nombre' : '',
+      'vv-c-phone': value('vv-c-phone').replace(/\D/g, '').length < 9 ? 'Escribe un teléfono de 9 cifras' : '',
+    };
+    var first = null;
+    Object.keys(errors).forEach(function (id) {
+      setFieldError(id, errors[id]);
+      if (errors[id] && !first) first = id;
+    });
+    if (first) $('#' + first).focus();
+    return !first;
   }
 
   /* ── Address autocomplete (server-proxied Google Places; degrades to a
@@ -456,15 +509,14 @@
 
     var totalEl = $('#vv-c-total');
     if (totalEl) totalEl.textContent = formatPrice(total);
+    updateCashOptions(total);
 
     var missing = 0;
     var noteEl = $('#vv-c-delivery-note');
     if (type === 'delivery' && noteEl) {
       missing = round2(Number(delivery.minimum || 0) - subtotal);
       var parts = [];
-      if (fee) parts.push('Envío +' + formatPrice(fee));
       if (delivery.minimum) parts.push('Pedido mínimo ' + formatPrice(delivery.minimum));
-      if (missing > 0) parts.push('Faltan ' + formatPrice(missing) + ' para el mínimo');
       noteEl.textContent = parts.join(' · ');
     }
 
@@ -472,12 +524,19 @@
     var belowMinimum = type === 'delivery' && missing > 0;
     var closed = orderingConfig.open === false;
     var submitBtn = $('#vv-c-submit');
+    // A grey button always says why, right above it.
+    var why = '';
+    if (closed) why = 'Ahora mismo estamos cerrados';
+    else if (hasBlockedLine) why = 'Hay algo en tu pedido que no se puede pedir así: míralo arriba';
+    else if (belowMinimum && cart.length) why = 'Te faltan ' + formatPrice(missing) + ' para el mínimo a domicilio (' + formatPrice(delivery.minimum) + ')';
+    var whyEl = $('#vv-c-why');
+    if (whyEl) { whyEl.textContent = why; whyEl.hidden = !why; }
     if (submitBtn) submitBtn.disabled = closed || hasBlockedLine || belowMinimum || cart.length === 0 || submitting;
   }
 
   function onSubmitOrder(e) {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || !validateCheckout()) return;
 
     var errorEl = $('#vv-c-error');
     errorEl.hidden = true;
@@ -490,10 +549,9 @@
     };
     if (type === 'delivery') {
       fulfillment.zone = ($('#vv-c-zone') || {}).value || '';
-      fulfillment.address = (($('#vv-c-address') || {}).value || '').trim();
-      fulfillment.needsCardTerminal = !!($('#vv-c-terminal') || {}).checked;
+      fulfillment.address = [$('#vv-c-address').value.trim(), $('#vv-c-door').value.trim()].filter(Boolean).join(', ');
     }
-    var paymentMethod = (document.querySelector('input[name="paymentMethod"]:checked') || {}).value || 'on_receipt';
+    var payment = getSelectedPayment();
     var items = cart.map(function (line) {
       var out = { itemId: line.itemId, modifierIds: line.modifierIds || [], qty: line.qty, notes: line.notes || '' };
       if (line.sizeId) out.sizeId = line.sizeId;
@@ -504,12 +562,14 @@
       customer: {
         name: $('#vv-c-name').value.trim(),
         phone: $('#vv-c-phone').value.trim(),
-        email: $('#vv-c-email').value.trim(),
       },
       fulfillment: fulfillment,
-      paymentMethod: paymentMethod,
+      paymentMethod: payment === 'stripe' ? 'stripe' : 'on_receipt',
       items: items,
+      website: $('#vv-c-website').value,
     };
+    if (payment !== 'stripe') body.payAtDoor = payment;
+    if (payment === 'cash' && type === 'delivery') body.cashWith = Number($('#vv-c-cash').value) || null;
 
     submitting = true;
     var submitBtn = $('#vv-c-submit');

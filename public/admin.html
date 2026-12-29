@@ -529,6 +529,7 @@
         <select id="orders-filter-status">
           <option value="active" selected>Activos</option>
           <option value="all">Todos</option>
+          <option value="to_confirm">Por confirmar</option>
           <option value="confirmed">Confirmado</option>
           <option value="preparing">En preparación</option>
           <option value="ready">Listo</option>
@@ -541,6 +542,11 @@
       </div>
 
       <div id="orders-list"></div>
+
+      <details id="blocked-phones" hidden>
+        <summary id="blocked-phones-title"></summary>
+        <ul id="blocked-phones-list"></ul>
+      </details>
     </div>
 
     <!-- ── ORDERING CONFIG ────────────────────────────────────────────── -->

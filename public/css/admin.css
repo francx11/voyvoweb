@@ -241,6 +241,7 @@ tr:hover td { background: rgba(255,255,255,0.02); }
 .order-time { color: var(--muted); font-size: 0.8rem; margin-left: 0.5rem; }
 .status-badge { display: inline-block; padding: 0.25rem 0.7rem; border-radius: var(--radius-pill); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap; }
 .status-pending_payment { background: rgba(148,163,184,0.15); color: #cbd5e1; }
+.status-to_confirm      { background: rgba(245,158,11,0.3);   color: #fde68a; }
 .status-confirmed       { background: rgba(59,130,246,0.15);  color: #93c5fd; }
 .status-preparing       { background: rgba(245,158,11,0.15);  color: #fcd34d; }
 .status-ready           { background: rgba(34,197,94,0.15);   color: #86efac; }
@@ -252,6 +253,11 @@ tr:hover td { background: rgba(255,255,255,0.02); }
 .order-meta-row a { color: inherit; }
 .order-payment-warn { color: var(--orange); font-weight: 600; }
 .order-payment-ok { color: var(--green); font-weight: 600; }
+.order-call { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem 1rem; padding: 0.8rem 0.9rem; border: 1px solid var(--orange); border-radius: var(--radius-sm); font-size: 0.85rem; }
+.order-call .btn { text-decoration: none; color: var(--text); border-color: var(--orange); }
+#blocked-phones { margin-top: 1.5rem; font-size: 0.85rem; }
+#blocked-phones summary { cursor: pointer; padding: 0.6rem 0; }
+#blocked-phones li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
 .order-items { list-style: none; margin: 0.6rem 0; padding: 0.7rem 0.9rem; background: var(--bg3); border-radius: var(--radius-sm); font-size: 0.82rem; }
 .order-items li { padding: 0.2rem 0; }
 .order-items em { color: var(--muted); font-style: italic; }

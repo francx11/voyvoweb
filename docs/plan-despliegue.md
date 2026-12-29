@@ -87,11 +87,31 @@ se contaría dos veces.
 ## Salto a fase 2
 
 1. [ ] Desplegar el repo en Railway siguiendo el checklist de abajo.
-2. [ ] `ORDERING_ENABLED=true` + claves de Stripe en las variables de Railway.
+2. [ ] `ORDERING_ENABLED=true` en las variables de Railway. Sin Stripe: se paga en la puerta
+       (efectivo o datáfono). El pago en la web sigue apagado salvo `ORDERING_ONLINE_PAYMENT=true`.
 3. [ ] Configurar tarifas, envío y horario en **Panel → Config. pedidos** (editables ya en fase 1).
 4. [ ] Mover el DNS de GitHub Pages a Railway (CNAME) y desactivar el workflow de Pages.
 
 ---
+
+## Antes de aceptar el primer pedido real
+
+- [ ] `/carta/`, `/contacto/` y las demás páginas de `scripts/lib/pages.mjs` solo existen en el
+      export estático: el servidor Node devuelve 404. No mover el DNS sin resolverlo (servir también
+      esas páginas, o dejar la web estática y poner los pedidos en un subdominio).
+- [ ] `data/ordering.json` tiene `forceOpen: true`: aceptaría pedidos con el local cerrado.
+- [ ] Mínimo y envío por zona: hoy se cobra lo mismo en todas (`zoneTerms` no se aplica).
+- [ ] Privacidad (`public/privacidad/`): añadir los pedidos por la web y el bloqueo de teléfonos
+      (hash y tres últimas cifras, 180 días).
+- [ ] Decidir quién mira la página Pedidos del panel: los pedidos web no entran en el TPV.
+
+## Control de pedidos falsos
+
+`src/services/order-guard.js`. El primer pedido de un teléfono, una dirección nueva, 60 € o más, un
+teléfono extranjero o señales de robot dejan el pedido «Por confirmar»: el personal llama y lo
+confirma. Sin confirmar en 45 min, caduca. «Pedido falso» lo cancela y bloquea el teléfono (se puede
+desbloquear en la misma página). Máximo 2 pedidos abiertos por teléfono. Los límites están en
+`src/config.js`; `ORDER_CONFIRM_NEW=false` quita la llamada.
 
 # Fase 2 — servidor con backend (Railway)
 

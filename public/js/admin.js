@@ -1188,6 +1188,7 @@
   // ═════════════════════════════════════════════════════════════════════════
   const ORDER_STATUS_LABELS = {
     pending_payment: 'Pago pendiente',
+    to_confirm: 'Por confirmar: llamar',
     confirmed: 'Confirmado',
     preparing: 'En preparación',
     ready: 'Listo',
@@ -1198,8 +1199,12 @@
   };
   // Non-final statuses that mean "kitchen has work to do" — used for the
   // nav badge count. pending_payment is excluded: it isn't a placed order yet.
-  const ORDER_ACTIVE_STATUSES = ['confirmed', 'preparing', 'ready', 'out_for_delivery'];
+  const ORDER_ACTIVE_STATUSES = ['to_confirm', 'confirmed', 'preparing', 'ready', 'out_for_delivery'];
   const ORDER_TRANSITIONS = {
+    to_confirm: [
+      ['confirmed', 'He llamado: confirmar'],
+      ['cancelled', 'Cancelar'],
+    ],
     confirmed: [
       ['preparing', 'En preparación'],
       ['ready', 'Listo'],
@@ -1239,6 +1244,7 @@
   async function loadOrdersPage() {
     if (!$('orders-filter-date').value) $('orders-filter-date').value = todayISO();
     await refreshOrdersList();
+    loadBlockedPhones();
     await markOrdersSeenAndStopAlert();
     clearInterval(ordersPageTimer);
     ordersPageTimer = setInterval(() => {
@@ -1269,7 +1275,13 @@
 
   function renderOrderCard(o) {
     const time = new Date(o.createdAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-    const payLabel = o.payment.method === 'stripe' ? 'Tarjeta' : 'Pago al recibir';
+    let payLabel = 'Pagado por la web';
+    if (o.payment.method !== 'stripe') {
+      const change = o.payment.cashWith
+        ? ` · paga con ${o.payment.cashWith} € (cambio ${(o.payment.cashWith - o.total).toFixed(2).replace('.', ',')} €)`
+        : '';
+      payLabel = o.payment.payAtDoor === 'card' ? '💳 Tarjeta (datáfono)' : `💶 Efectivo${change}`;
+    }
     const payState = {
       paid: '<span class="order-payment-ok">Pagado ✓</span>',
       refunded: '<span class="order-payment-ok">Devuelto</span>',
@@ -1279,8 +1291,7 @@
     const fulfIcon = o.fulfillment.type === 'delivery' ? '🏠' : '🛍️';
     const fulfText =
       o.fulfillment.type === 'delivery'
-        ? `Domicilio · ${esc(o.fulfillment.zone || '')} · ${esc(o.fulfillment.address || '')}` +
-          (o.fulfillment.needsCardTerminal ? ' · 💳 Necesita datáfono' : '')
+        ? `Domicilio · ${esc(o.fulfillment.zone || '')} · ${esc(o.fulfillment.address || '')}`
         : 'Recogida en local';
 
     const itemsHtml = (o.items || [])
@@ -1295,11 +1306,23 @@
       })
       .join('');
 
+    const canReport = ORDER_ACTIVE_STATUSES.includes(o.status) && o.payment.method !== 'stripe';
+    const reportBtn = canReport
+      ? `<button class="btn btn-danger btn-sm" data-action="report-fake" data-id="${o.id}">Pedido falso</button>`
+      : '';
+    const callHtml =
+      o.status === 'to_confirm'
+        ? `<div class="order-call">
+            <a class="btn btn-ghost" href="tel:${esc(o.customer.phone)}">Llamar al ${esc(o.customer.phone)}</a>
+            <span>No lo prepares hasta hablar con el cliente. ${esc((o.reviewReasons || []).join(' · '))}</span>
+          </div>`
+        : '';
+
     const actions =
       (ORDER_TRANSITIONS[o.status] || [])
         .map(
           ([status, label]) => `
-      <button class="btn ${status === 'cancelled' ? 'btn-danger' : 'btn-ghost'} btn-sm" data-action="set-status" data-id="${o.id}" data-status="${status}">${label}</button>
+      <button class="btn ${status === 'cancelled' ? 'btn-danger' : status === 'confirmed' ? 'btn-red' : 'btn-ghost'} btn-sm" data-action="set-status" data-id="${o.id}" data-status="${status}">${label}</button>
     `
         )
         .join('') || '<span style="color:var(--muted);font-size:0.8rem">Sin acciones disponibles</span>';
@@ -1319,23 +1342,63 @@
           <span>${esc(payLabel)} — ${payState[o.payment.status] || ''}</span>
         </div>
         ${o.fulfillment.notes ? `<p style="font-size:0.8rem;color:var(--muted);margin-bottom:0.4rem"><em>${esc(o.fulfillment.notes)}</em></p>` : ''}
+        ${callHtml}
         <ul class="order-items">${itemsHtml}</ul>
         <div class="order-card-foot">
           <span class="order-total">Total: ${Number(o.total).toFixed(2).replace('.', ',')} €</span>
-          <div class="order-actions">${actions}</div>
+          <div class="order-actions">${actions}${reportBtn}</div>
         </div>
       </div>
     `;
   }
 
   $('orders-list').addEventListener('click', (e) => {
+    const fake = e.target.closest('[data-action="report-fake"]');
+    if (fake) return reportFakeOrder(fake.dataset.id);
     const el = e.target.closest('[data-action="set-status"]');
     if (!el) return;
     setOrderStatus(el.dataset.id, el.dataset.status);
   });
 
+  async function reportFakeOrder(id) {
+    if (!confirm('¿Marcar como pedido falso? Se cancela y ese teléfono no podrá volver a pedir por la web.')) return;
+    try {
+      await api('POST', `/api/orders/${id}/fake`);
+      toast('Pedido cancelado y teléfono bloqueado ✓');
+      refreshOrdersList();
+      loadBlockedPhones();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  async function loadBlockedPhones() {
+    const { phones } = await api('GET', '/api/orders/blocked').catch(() => ({ phones: [] }));
+    $('blocked-phones').hidden = !phones.length;
+    $('blocked-phones-title').textContent = `Teléfonos bloqueados (${phones.length})`;
+    $('blocked-phones-list').innerHTML = phones
+      .map(
+        (p) => `<li>Acaba en ${esc(p.tail)} · pedido ${esc(p.code)} · ${new Date(p.at).toLocaleDateString('es-ES')}
+          <button type="button" class="btn btn-ghost btn-sm" data-unblock="${esc(p.key)}">Desbloquear</button></li>`
+      )
+      .join('');
+  }
+
+  $('blocked-phones-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-unblock]');
+    if (!btn) return;
+    try {
+      await api('DELETE', `/api/orders/blocked/${btn.dataset.unblock}`);
+      toast('Teléfono desbloqueado ✓');
+      loadBlockedPhones();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
   async function setOrderStatus(id, status) {
     const labels = {
+      confirmed: 'confirmado',
       preparing: 'en preparación',
       ready: 'listo',
       out_for_delivery: 'en reparto',
@@ -1471,7 +1534,7 @@
     badge.style.display = activeCount > 0 ? 'inline-block' : 'none';
 
     const seen = getSeenOrderIds();
-    const unseenConfirmed = orders.filter((o) => o.status === 'confirmed' && !seen.includes(o.id));
+    const unseenConfirmed = orders.filter((o) => ['to_confirm', 'confirmed'].includes(o.status) && !seen.includes(o.id));
     if (!unseenConfirmed.length) {
       stopOrderAlert();
       return;

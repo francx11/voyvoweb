@@ -12,6 +12,10 @@ process.env.DATA_DIR = path.join(tmp, 'data');
 process.env.PUBLIC_DIR = path.join(tmp, 'public');
 process.env.ADMIN_PASSWORD = 'test-password-123';
 process.env.ORDERING_ENABLED = 'true'; // this whole file exercises the feature
+process.env.ORDERING_ONLINE_PAYMENT = 'true';
+// The fake-order control has its own file (order-guard.test.js).
+process.env.ORDER_CONFIRM_NEW = 'false';
+process.env.ORDER_MAX_ACTIVE_PER_PHONE = '1000';
 delete process.env.STRIPE_SECRET_KEY;
 delete process.env.STRIPE_WEBHOOK_SECRET;
 fs.mkdirSync(process.env.DATA_DIR, { recursive: true });
@@ -522,7 +526,9 @@ test('status transitions: forward ok, backwards 409, unknown 400', async () => {
   const back = await api('PUT', `/api/orders/${orderId}/status`, { status: 'preparing' });
   assert.equal(back.status, 409);
   const bogus = await api('PUT', `/api/orders/${orderId}/status`, { status: 'confirmed' });
-  assert.equal(bogus.status, 400); // webhook-only status, not settable by hand
+  assert.equal(bogus.status, 409); // only an order waiting for the call can be confirmed by hand
+  const unknown = await api('PUT', `/api/orders/${orderId}/status`, { status: 'pending_payment' });
+  assert.equal(unknown.status, 400);
 });
 
 test('admin list filters by today and status', async () => {

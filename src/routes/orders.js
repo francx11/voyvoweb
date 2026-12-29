@@ -1,12 +1,13 @@
 // Online orders: public creation/status plus the admin list and state
 // changes. Prices are never taken from the client (see order-pricing.js).
 const { Router } = require('express');
-const { ORDERING_FILE, ORDER_CANCEL_WINDOW } = require('../config');
+const { FEATURES, ORDERING_FILE, ORDER_CANCEL_WINDOW } = require('../config');
 const { readJSON } = require('../lib/json-store');
 const requireAuth = require('../middleware/require-auth');
 const { priceOrder } = require('../services/order-pricing');
 const { isOpenNow, madridParts } = require('../services/ordering-schedule');
 const orders = require('../services/orders-store');
+const guard = require('../services/order-guard');
 const orderLimiter = require('../services/order-limiter');
 const stripeClient = require('../services/stripe-client');
 const mailer = require('../services/mailer');
@@ -20,7 +21,7 @@ const bad = (status, message) => {
   return err;
 };
 
-const CANCELLABLE_STATUSES = ['pending_payment', 'confirmed'];
+const CANCELLABLE_STATUSES = ['pending_payment', 'to_confirm', 'confirmed'];
 
 function isCancellable(order) {
   return (
@@ -84,7 +85,7 @@ function sanitizeCustomer(body, zones) {
     .trim()
     .slice(0, 20);
   if (name.length < 2) throw bad(400, 'Nombre requerido');
-  if (phone.replace(/\D/g, '').length < 9) throw bad(400, 'Teléfono no válido');
+  if (!guard.isPlausiblePhone(phone)) throw bad(400, 'Teléfono no válido');
   const email = String(c.email || '')
     .trim()
     .slice(0, 120);
@@ -101,9 +102,30 @@ function sanitizeCustomer(body, zones) {
       .trim()
       .slice(0, 200);
     if (fulfillment.address.length < 5) throw bad(400, 'Dirección requerida');
-    fulfillment.needsCardTerminal = Boolean(f.needsCardTerminal);
+    fulfillment.needsCardTerminal = payAtDoorOf(body) === 'card';
   }
   return { customer: { name, phone, email }, fulfillment };
+}
+
+function payAtDoorOf(body) {
+  if (body.payAtDoor === 'card' || body.payAtDoor === 'cash') return body.payAtDoor;
+  return body.fulfillment && body.fulfillment.needsCardTerminal ? 'card' : 'cash';
+}
+
+// Note the customer will pay with, so the courier carries change. Anything
+// that does not cover the total is ignored: it only means "exact amount".
+const BANKNOTES = [10, 20, 50, 100];
+function cashWithOf(body, total) {
+  const note = Number(body.cashWith);
+  return BANKNOTES.includes(note) && note > total ? note : null;
+}
+
+// The refusal points to the phone so a mistaken block always has a way out.
+function refuse(kind) {
+  const phone = (readJSON('config.json', {}).site || {}).phone;
+  const call = phone ? `Llámanos al ${phone}` : 'Llámanos por teléfono';
+  if (kind === 'too_many') return bad(409, `Ya tienes pedidos en marcha. ${call} para añadir algo`);
+  return bad(403, `No podemos aceptar este pedido por la web. ${call} y te atendemos`);
 }
 
 // Public: create an order. Persists before any Stripe call so a crash can
@@ -120,7 +142,7 @@ router.post('/', async (req, res, next) => {
     }
 
     const paymentMethod = req.body.paymentMethod === 'stripe' ? 'stripe' : 'on_receipt';
-    if (paymentMethod === 'stripe' && !stripeClient.isConfigured()) {
+    if (paymentMethod === 'stripe' && !(FEATURES.onlinePayment && stripeClient.isConfigured())) {
       throw bad(503, 'El pago con tarjeta no está disponible ahora mismo');
     }
 
@@ -129,7 +151,32 @@ router.post('/', async (req, res, next) => {
     const pricing = priceOrder(req.body.items, fulfillment.type);
 
     orderLimiter.register(req.ip);
-    const order = orders.createOrder({ customer, fulfillment, paymentMethod, pricing });
+    const review =
+      paymentMethod === 'stripe'
+        ? { reasons: [] } // already paid: nothing to fake
+        : guard.assess(
+            {
+              customer,
+              fulfillment,
+              total: pricing.total,
+              // Hidden field no person can see or fill (cart.js).
+              looksAutomated: Boolean(req.body.website),
+            },
+            orders.listOrders()
+          );
+    if (review.refuse) throw refuse(review.refuse);
+
+    const atDoor = paymentMethod === 'on_receipt';
+    const payAtDoor = atDoor ? payAtDoorOf(req.body) : undefined;
+    const order = orders.createOrder({
+      customer,
+      fulfillment,
+      paymentMethod,
+      payAtDoor,
+      cashWith: payAtDoor === 'cash' ? cashWithOf(req.body, pricing.total) : null,
+      pricing,
+      reviewReasons: review.reasons,
+    });
 
     let checkoutUrl;
     if (paymentMethod === 'stripe') {
@@ -169,6 +216,35 @@ router.get('/', requireAuth, (req, res) => {
   res.json({ orders: orders.listOrders({ status, date }), date });
 });
 
+// Admin: phones reported as fake. The number itself is not stored.
+router.get('/blocked', requireAuth, (req, res) => {
+  res.json({ phones: guard.listBlocked() });
+});
+
+router.delete('/blocked/:key', requireAuth, (req, res, next) => {
+  if (!guard.unblockPhone(req.params.key)) return next(bad(404, 'Teléfono no encontrado'));
+  res.json({ ok: true });
+});
+
+// Admin: the order was a prank or nobody opened the door. Cancels it without
+// emailing anyone and refuses further web orders from that phone.
+router.post('/:id/fake', requireAuth, (req, res, next) => {
+  try {
+    const existing = orders.getOrder(req.params.id);
+    if (!existing) throw bad(404, 'Pedido no encontrado');
+    if (existing.payment.method !== 'on_receipt') {
+      throw bad(409, 'Este pedido se pagó por la web: cancélalo para devolver el dinero');
+    }
+    const order = orders.applyTransition(existing.id, 'cancelled', (o) => {
+      o.fake = true;
+    });
+    guard.blockPhone(existing.customer.phone, existing.code);
+    res.json(order);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Public: order status for the confirmation page. The token gates access;
 // ids alone reveal nothing. Lazily reconciles against Stripe so a missed
 // webhook cannot strand a paid order (also lets local dev skip webhooks).
@@ -201,6 +277,8 @@ router.get('/:id/status', async (req, res, next) => {
       status: order.status,
       paymentMethod: order.payment.method,
       paymentStatus: order.payment.status,
+      payAtDoor: order.payment.payAtDoor,
+      cashWith: order.payment.cashWith,
       total: order.total,
       fulfillmentType: order.fulfillment.type,
       items: order.items,
@@ -246,6 +324,15 @@ router.put('/:id/status', requireAuth, async (req, res, next) => {
     const reason = String(req.body.reason || '')
       .trim()
       .slice(0, 200);
+
+    // Confirming by hand means "I called them": an unpaid card order can
+    // only be confirmed by Stripe.
+    if (status === 'confirmed') {
+      const existing = orders.getOrder(req.params.id);
+      if (existing && !['to_confirm', 'confirmed'].includes(existing.status)) {
+        throw bad(409, 'Este pedido no está pendiente de confirmar');
+      }
+    }
 
     let refunded = false;
     let wasAlreadyCancelled = false;
