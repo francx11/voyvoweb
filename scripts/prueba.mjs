@@ -6,6 +6,7 @@
 //
 //   pnpm prueba             starts it and prints the links
 //   pnpm prueba --limpiar   same, forgetting earlier orders and links
+//   pnpm prueba --sin-caja  the shop answers by itself, to try only the website
 //
 // The till is the web build of francx11/tpv (`pnpm build:prueba` there). Its
 // folder comes from TPV_DIST; without it only the website is served.
@@ -77,12 +78,43 @@ app.use((req, res, next) => {
     );
 });
 
-const TILL = process.env.TPV_DIST && path.resolve(process.env.TPV_DIST);
+// Plays the till: each step comes some seconds after the previous one. Words in
+// the order notes choose the other endings.
+const ALONE = process.argv.includes('--sin-caja');
+function playTill() {
+  const orders = require('../src/services/orders-store');
+  const actions = require('../src/services/order-actions');
+  const step = async (o) => {
+    const age = (Date.now() - Date.parse(o.events.at(-1).at)) / 1000;
+    const notes = String(o.fulfillment.notes || '').toLowerCase();
+    if (o.status === 'to_confirm' && age > 15) {
+      if (notes.includes('rechazar')) return actions.cancel(o.id, 'Hoy no llegamos a tiempo');
+      return actions.accept(o.id, 45);
+    }
+    if (o.status === 'confirmed') {
+      if (notes.includes('retraso') && !o.delayed && age > 20) return actions.delay(o.id, 15);
+      const next = o.fulfillment.type === 'pickup' ? 'ready' : 'out_for_delivery';
+      if (age > 40) return orders.applyTransition(o.id, next);
+    }
+    if (['ready', 'out_for_delivery'].includes(o.status) && age > 40) {
+      return orders.applyTransition(o.id, 'delivered');
+    }
+  };
+  setInterval(() => {
+    for (const o of orders.listOrders()) {
+      step(o).catch((e) => console.error(`${o.code}: ${e.message}`));
+    }
+  }, 2000);
+}
+if (ALONE) playTill();
+
+const TILL = !ALONE && process.env.TPV_DIST && path.resolve(process.env.TPV_DIST);
 if (TILL) app.use('/tpv', express.static(TILL));
 app.use(createApp());
 
 app.listen(PORT, () => {
   console.log(`Web de prueba  http://localhost:${PORT}/?clave=${KEY}`);
   if (TILL) console.log(`Caja de prueba http://localhost:${PORT}/tpv/?clave=${KEY}`);
+  else if (ALONE) console.log('Caja simulada: acepta sola a los 15 segundos.');
   else console.log('Sin caja: indica en TPV_DIST la carpeta del TPV compilado.');
 });

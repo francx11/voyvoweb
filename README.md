@@ -8,7 +8,7 @@ Web y gestor de contenidos de la **Pizzería Voy Volando** (C. Cristóbal Colón
   pizza del mes, textos del hero/historia, contacto y horarios. Todo se publica al instante, sin
   redeploy.
 - **Pedidos online** (carrito, checkout, Stripe, panel de Pedidos): apagados por defecto, se
-  encienden con `ORDERING_ENABLED=true` — ver *Pedidos online* más abajo.
+  encienden con `ORDERING_ENABLED=true` — ver _Pedidos online_ más abajo.
 
 ## Stack
 
@@ -31,14 +31,14 @@ pnpm start             # producción
 
 ## Scripts
 
-| Comando | Qué hace |
-|---|---|
-| `pnpm dev` / `pnpm start` | Servidor en desarrollo / producción |
-| `pnpm test` | Tests de integración de la API (node:test, sin dependencias extra) |
-| `pnpm check` | ESLint + Prettier + tests (correr antes de cada deploy) |
-| `pnpm format` | Formatea código y docs |
-| `pnpm backup` | Copia `data/` y la galería a `backups/<fecha>/` |
-| `pnpm build:static` | Export estático a `dist/` para GitHub Pages (sin backend) |
+| Comando                   | Qué hace                                                           |
+| ------------------------- | ------------------------------------------------------------------ |
+| `pnpm dev` / `pnpm start` | Servidor en desarrollo / producción                                |
+| `pnpm test`               | Tests de integración de la API (node:test, sin dependencias extra) |
+| `pnpm check`              | ESLint + Prettier + tests (correr antes de cada deploy)            |
+| `pnpm format`             | Formatea código y docs                                             |
+| `pnpm backup`             | Copia `data/` y la galería a `backups/<fecha>/`                    |
+| `pnpm build:static`       | Export estático a `dist/` para GitHub Pages (sin backend)          |
 
 ## Estructura
 
@@ -117,6 +117,9 @@ Seguridad, bots y protección de datos: [docs/seguridad-pedidos.md](docs/segurid
 protegida con una clave que va en el enlace. Con `TPV_DIST=<carpeta>` (lo que deja `pnpm --filter
 @tpv/pos build:prueba` en el repo del TPV) sirve además una caja de prueba en `/tpv/`. No cobra, no
 manda correos y no toca ni `data/` ni la caja del local. `pnpm prueba --limpiar` empieza de cero.
+
+Para probar solo la web, `pnpm prueba --sin-caja`: el pedido se acepta solo a los 15 segundos y avanza hasta
+entregado en unos dos minutos. Escribiendo «rechazar» o «retraso» en las notas se ven esos dos casos.
 
 ## Despliegue estático (GitHub Pages)
 
