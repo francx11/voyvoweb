@@ -67,11 +67,19 @@
       <span class="eyebrow">Información legal</span>
       <h1 class="section-title">Política de privacidad</h1>
 
+      <!-- pedidos:si -->
+      <p class="legal-lead">
+        Resumen: si haces un pedido por la web, usamos tu nombre, teléfono y dirección solo para
+        prepararlo, llevártelo y cobrarlo, y para evitar pedidos falsos. No hacemos publicidad con ellos.
+      </p>
+      <!-- /pedidos:si -->
+      <!-- pedidos:no -->
       <p class="legal-lead">
         Resumen: este sitio web no tiene formularios que envíen información a ningún servidor.
         Solo usa cookies de analítica (Google Analytics) si las aceptas en el aviso de cookies,
         para saber cuánta gente visita la web y qué páginas mira.
       </p>
+      <!-- /pedidos:no -->
 
       <h2>1. Responsable del tratamiento</h2>
       <!-- Mismo titular que el apartado 1 de /aviso-legal/. -->
@@ -86,12 +94,35 @@
         <dd><a href="mailto:info@voyvolandosantafe.com">info@voyvolandosantafe.com</a></dd>
       </dl>
 
-      <h2>2. Datos que recoge este sitio web</h2>
+      <h2 id="pedidos">2. Datos que recoge este sitio web</h2>
+      <!-- pedidos:si -->
+      <h3>Cuando haces un pedido por la web</h3>
+      <ul>
+        <li><strong>Qué datos:</strong> nombre, teléfono, lo que pides, las notas que escribas, cómo vas a pagar y, si es a domicilio, tu dirección. Sin ellos no podemos hacer el pedido. No escribas en las notas datos de salud, como alergias: llámanos.</li>
+        <li><strong>Para qué:</strong> preparar, entregar y cobrar tu pedido, avisarte de la hora y llamarte si hace falta. <strong>Base jurídica:</strong> la ejecución del contrato que nos pides (artículo 6.1.b del RGPD).</li>
+        <li><strong>Facturas y tickets:</strong> los guardamos porque la ley nos obliga (artículo 6.1.c del RGPD).</li>
+        <li><strong>Evitar pedidos falsos:</strong> comprobamos si es tu primer pedido, si la dirección es nueva o si el importe es alto, para saber si tenemos que llamarte. <strong>Base jurídica:</strong> nuestro interés legítimo en no cocinar pedidos que nadie va a recoger (artículo 6.1.f del RGPD). Puedes oponerte escribiéndonos.</li>
+        <li><strong>Teléfonos bloqueados:</strong> si el personal marca un pedido como falso, la web deja de admitir pedidos de ese teléfono durante 180 días. No guardamos el número en esa lista, solo un código que sale de él y sus tres últimas cifras. Si crees que es un error, llámanos: una persona lo revisa y puedes pedir por teléfono.</li>
+        <li><strong>Ataques automáticos:</strong> contamos durante 15 minutos los pedidos que llegan desde cada dirección IP, sin guardarla en ningún fichero de pedidos. Tu navegador hace además un pequeño cálculo que demuestra que no es un envío masivo; no te identifica.</li>
+        <li><strong>Cuánto tiempo:</strong> el pedido se borra de la web a los 90 días. En la caja del local queda tu ficha de cliente (nombre, teléfono y dirección) para tus próximos pedidos, hasta que nos pidas borrarla, y las facturas y tickets, los años que marca la ley.</li>
+        <li><strong>Quién los ve:</strong> el personal de la pizzería, quien te lo lleva y la empresa que aloja la web, que solo los trata por encargo nuestro. Si usas las sugerencias al escribir la dirección, lo que escribes en ese campo se consulta en Google Maps desde nuestro servidor, sin tu nombre, tu teléfono ni tu IP. No los vendemos ni los cedemos, salvo obligación legal.</li>
+      </ul>
+      <p>
+        Pagas al recibir o recoger el pedido: la web no te pide ni guarda datos de tu tarjeta.
+      </p>
+      <h3>Al navegar</h3>
+      <p>
+        No hay registro de usuarios ni área privada para clientes. Solo si aceptas las cookies de
+        analítica se recogen datos de navegación de forma estadística, como se explica en el apartado 4.
+      </p>
+      <!-- /pedidos:si -->
+      <!-- pedidos:no -->
       <p>
         La web es un escaparate estático: no dispone de registro de usuarios, ni de área
         privada, ni de pasarela de pago. Solo si aceptas las cookies de analítica se recogen datos
         de navegación de forma estadística, como se explica en el apartado 4.
       </p>
+      <!-- /pedidos:no -->
       <p>
         El formulario de contacto de la portada <strong>no envía nada a ningún servidor</strong>:
         al pulsar «Enviar mensaje» se abre tu propio gestor de correo con el texto ya escrito,
@@ -141,6 +172,14 @@
         servicio que tú has solicitado expresamente, están exentos del deber de consentimiento
         previsto en el artículo 22.2 de la LSSI-CE.
       </p>
+      <!-- pedidos:si -->
+      <p>
+        Al pedir se guardan también <code>vv_cart</code>, con los productos que has elegido, y
+        <code>vv_sending</code>, un código que evita que el mismo pedido se envíe dos veces y que se
+        borra al cerrar la pestaña. No llevan tu nombre, teléfono ni dirección, y son necesarios para
+        hacer el pedido.
+      </p>
+      <!-- /pedidos:si -->
 
       <h2>5. Servicios de terceros</h2>
       <p>
@@ -166,10 +205,12 @@
         Si no lo pulsas, no se conecta con Google. El enlace «Cómo llegar» abre Google Maps en una
         pestaña nueva.
       </p>
+      <!-- pedidos:no -->
       <p>
         El sitio se aloja en <strong>GitHub Pages</strong> (GitHub, Inc.), que registra las
         peticiones recibidas por motivos técnicos y de seguridad.
       </p>
+      <!-- /pedidos:no -->
 
       <h2>6. Tus derechos</h2>
       <p>

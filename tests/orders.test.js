@@ -12,6 +12,8 @@ process.env.DATA_DIR = path.join(tmp, 'data');
 process.env.PUBLIC_DIR = path.join(tmp, 'public');
 process.env.ADMIN_PASSWORD = 'test-password-123';
 process.env.ORDERING_ENABLED = 'true'; // this whole file exercises the feature
+process.env.ORDER_POW_BITS = '4';
+process.env.ORDER_MAX_WAITING = '1000';
 process.env.ORDERING_ONLINE_PAYMENT = 'true';
 // The fake-order control has its own file (order-guard.test.js).
 process.env.ORDER_CONFIRM_NEW = 'false';
@@ -22,16 +24,24 @@ fs.mkdirSync(process.env.DATA_DIR, { recursive: true });
 
 const { createApp } = require('../src/app');
 const orderLimiter = require('../src/services/order-limiter');
+const { orderRequest } = require('./helpers/order-request');
 
 let server;
 let base;
 let cookie = '';
 
 const api = async (method, route, body, opts = {}) => {
+  let extra = {};
+  if (method === 'POST' && route === '/api/orders') {
+    const made = await orderRequest(base, body, opts);
+    body = made.body;
+    extra = made.headers;
+  }
   const res = await fetch(base + route, {
     method,
     headers: {
       'Content-Type': 'application/json',
+      ...extra,
       ...(cookie && opts.auth !== false ? { Cookie: cookie } : {}),
       ...(opts.headers || {}),
     },
@@ -449,7 +459,8 @@ test('order cancellation: ok until accepted, wrong token 404, afterwards 409', a
   const again = await api('POST', `/api/orders/${orderId}/cancel?t=${token}`, undefined, {
     auth: false,
   });
-  assert.equal(again.status, 409); // already cancelled
+  assert.equal(again.status, 200); // repeated: still cancelled
+  assert.equal(again.json.status, 'cancelled');
 
   // Accepted: the kitchen has started, too late to self-cancel.
   const prepping = await api('POST', '/api/orders', order(), { auth: false });

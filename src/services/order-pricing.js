@@ -4,6 +4,7 @@
 // converted back to euros only at the edges.
 const { ORDERING_FILE, ORDER_MAX_QTY, ORDER_MAX_ITEMS } = require('../config');
 const { readJSON } = require('../lib/json-store');
+const { cleanText } = require('../lib/clean-text');
 
 const MENU_FILE = 'menu.json';
 
@@ -131,7 +132,7 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
     qty,
     modifiers: modifiers.map(({ id, label, price }) => ({ id, label, price })),
     ...(half ? { half } : {}),
-    notes: String(raw.notes || '').slice(0, 200),
+    notes: cleanText(raw.notes, 200),
     lineTotal: toEuros(lineCents),
     _cents: lineCents,
   };
@@ -148,6 +149,7 @@ function priceOrder(rawItems, fulfillmentType) {
   const byId = new Map(menu.map((p) => [p.id, p]));
 
   const items = rawItems.map((raw) => {
+    if (!raw || typeof raw !== 'object') reject('Un producto del pedido no es válido');
     const item = byId.get(String(raw.itemId));
     if (!item || item.active === false) reject('Un producto del carrito ya no está disponible');
     return priceLine(raw, item, ordering, fulfillmentType, byId);

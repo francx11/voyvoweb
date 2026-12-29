@@ -41,14 +41,17 @@ function createCheckoutSession(order) {
       quantity: 1,
     });
   }
-  return stripe().checkout.sessions.create({
+  // The idempotency keys make a repeated call return the first result instead of
+  // charging or refunding twice.
+  const session = {
     mode: 'payment',
     line_items: lineItems,
     metadata: { orderId: order.id },
     success_url: `${PUBLIC_BASE_URL}/pedido.html?id=${order.id}&t=${order.publicToken}`,
     cancel_url: `${PUBLIC_BASE_URL}/#menu`,
-    expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
-  });
+    expires_at: Math.floor(Date.parse(order.createdAt) / 1000) + 31 * 60,
+  };
+  return stripe().checkout.sessions.create(session, { idempotencyKey: `session-${order.id}` });
 }
 
 // Throws if the signature doesn't match; body must be the raw Buffer.
@@ -59,7 +62,10 @@ function verifyWebhook(rawBody, signature) {
 const retrieveSession = (id) => stripe().checkout.sessions.retrieve(id);
 
 const refundPayment = (paymentIntentId) =>
-  stripe().refunds.create({ payment_intent: paymentIntentId });
+  stripe().refunds.create(
+    { payment_intent: paymentIntentId },
+    { idempotencyKey: `refund-${paymentIntentId}` }
+  );
 
 // Best-effort: stops a stale Checkout link from still being payable after
 // the order was cancelled locally. Session may already be expired/paid.

@@ -101,13 +101,14 @@ se contaría dos veces.
       esas páginas, o dejar la web estática y poner los pedidos en un subdominio).
 - [ ] `data/ordering.json` tiene `forceOpen: true`: aceptaría pedidos con el local cerrado.
 - [ ] Mínimo y envío por zona: hoy se cobra lo mismo en todas (`zoneTerms` no se aplica).
-- [ ] Privacidad (`public/privacidad/`): añadir los pedidos por la web y el bloqueo de teléfonos
-      (hash y tres últimas cifras, 180 días).
+- [ ] Protección de datos: lo pendiente está en [seguridad-pedidos.md](seguridad-pedidos.md).
 - [ ] Publicar la versión del TPV que recibe los pedidos, poner el mismo `ORDERS_TPV_TOKEN` en el servidor y
       en el TPV (Ajustes › Negocio › Pedidos de la web) y hacer un pedido de prueba con el ticket en papel.
 - [ ] La web no pregunta qué gratinado ni qué bebida en los combos: la caja lo pregunta por teléfono.
 
 ## Control de pedidos falsos
+
+Seguridad, repetidos, bots y RGPD: [seguridad-pedidos.md](seguridad-pedidos.md).
 
 `src/services/order-guard.js`. El primer pedido de un teléfono, una dirección nueva, 60 € o más, un
 teléfono extranjero o señales de robot marcan el pedido con «Llama antes de aceptarlo». Ninguno llega a

@@ -10,6 +10,8 @@ process.env.DATA_DIR = path.join(tmp, 'data');
 process.env.PUBLIC_DIR = path.join(tmp, 'public');
 process.env.ADMIN_PASSWORD = 'test-password-123';
 process.env.ORDERING_ENABLED = 'true';
+process.env.ORDER_POW_BITS = '4';
+process.env.ORDER_MAX_WAITING = '15';
 process.env.ORDERING_ONLINE_PAYMENT = 'false';
 process.env.ORDER_CONFIRM_NEW = 'true';
 process.env.ORDER_MAX_ACTIVE_PER_PHONE = '2';
@@ -18,6 +20,7 @@ fs.mkdirSync(process.env.DATA_DIR, { recursive: true });
 
 const { createApp } = require('../src/app');
 const orderLimiter = require('../src/services/order-limiter');
+const { orderRequest } = require('./helpers/order-request');
 const { isPlausiblePhone } = require('../src/services/order-guard');
 
 const file = (name) => path.join(process.env.DATA_DIR, name);
@@ -25,10 +28,20 @@ let server;
 let base;
 let cookie = '';
 
-const api = async (method, route, body, auth = true) => {
+const api = async (method, route, body, auth = true, opts = {}) => {
+  let extra = {};
+  if (method === 'POST' && route === '/api/orders') {
+    const made = await orderRequest(base, body, opts);
+    body = made.body;
+    extra = made.headers;
+  }
   const res = await fetch(base + route, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(auth && cookie ? { Cookie: cookie } : {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      ...extra,
+      ...(auth && cookie ? { Cookie: cookie } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const setCookie = res.headers.get('set-cookie');

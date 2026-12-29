@@ -11,6 +11,7 @@ const {
   ORDER_BLOCK_DAYS,
   ORDER_CONFIRM_NEW,
   ORDER_MAX_ACTIVE_PER_PHONE,
+  ORDER_MAX_WAITING,
   ORDER_REVIEW_TOTAL,
 } = require('../config');
 const { readJSON, writeJSON } = require('../lib/json-store');
@@ -88,11 +89,16 @@ function unblockPhone(key) {
 
 const listBlocked = () => loadBlocked().phones.slice().reverse();
 
+const sameItems = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 // ── Assessment ─────────────────────────────────────────────────────────────
 // `history` is every stored order. Returns { refuse } or { reasons }.
-function assess({ customer, fulfillment, total, looksAutomated }, history) {
+function assess({ customer, fulfillment, items, total, looksAutomated }, history) {
   const phone = normalizePhone(customer.phone);
   if (isBlocked(phone)) return { refuse: 'blocked' };
+  if (history.filter((o) => o.status === 'to_confirm').length >= ORDER_MAX_WAITING) {
+    return { refuse: 'flood' };
+  }
 
   const mine = history.filter((o) => normalizePhone(o.customer.phone) === phone);
   const open = mine.filter((o) => OPEN_STATUSES.includes(o.status));
@@ -109,7 +115,9 @@ function assess({ customer, fulfillment, total, looksAutomated }, history) {
     const known = delivered.some((o) => normalizeAddress(o.fulfillment.address) === address);
     if (!known) reasons.push('Dirección nueva para este teléfono');
   }
-  if (open.length) reasons.push('Ya tiene otro pedido en marcha');
+  // Same food again while the first is open: two tabs, or sent twice by hand.
+  if (open.some((o) => sameItems(o.items, items))) reasons.push('Puede estar repetido');
+  else if (open.length) reasons.push('Ya tiene otro pedido en marcha');
   if (total >= ORDER_REVIEW_TOTAL) reasons.push('Importe alto');
   if (!isSpanish(phone)) reasons.push('Teléfono extranjero');
   if (looksAutomated) reasons.push('Parece enviado por un programa');

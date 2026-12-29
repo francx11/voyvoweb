@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HOME = path.join(ROOT, '.prueba');
+const HOME = path.resolve(ROOT, process.env.PRUEBA_DIR || '.prueba');
 const DATA = path.join(HOME, 'data');
 const PORT = Number(process.env.PORT) || 3100;
 const COPIED = ['config', 'gallery', 'menu', 'monthly-special', 'offers', 'ordering'];

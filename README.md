@@ -109,6 +109,8 @@ caduca. Quien acepta puede ser:
   token puesto, si la caja lleva 3 minutos sin preguntar la web deja de admitir pedidos y pide llamar;
 - **el panel** (`/admin` → Pedidos), con el mismo código detrás (`src/services/order-actions.js`).
 
+Seguridad, bots y protección de datos: [docs/seguridad-pedidos.md](docs/seguridad-pedidos.md).
+
 ### Probarlo sin riesgo
 
 `pnpm prueba` arranca la web con los pedidos encendidos sobre una copia de los datos (`.prueba/`) y

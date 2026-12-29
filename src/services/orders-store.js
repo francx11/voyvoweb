@@ -77,6 +77,7 @@ function createOrder({
   cashWith,
   pricing,
   reviewReasons = [],
+  request,
 }) {
   const db = load();
   maintain(db);
@@ -98,6 +99,7 @@ function createOrder({
       ...(cashWith ? { cashWith } : {}),
     },
     ...(reviewReasons.length ? { reviewReasons } : {}),
+    ...(request ? { request } : {}),
     customer,
     fulfillment,
     items: pricing.items,
@@ -110,6 +112,11 @@ function createOrder({
   writeJSON(ORDERS_FILE, db);
   return order;
 }
+
+// The order a request already created, if it is being repeated. `request` is
+// { key, body }, both hashed (routes/orders.js).
+const findByRequestKey = (key) =>
+  load().orders.find((o) => o.request && o.request.key === key) || null;
 
 function getOrder(id) {
   const db = load();
@@ -162,6 +169,7 @@ function listOrders({ status, date } = {}) {
 
 module.exports = {
   createOrder,
+  findByRequestKey,
   getOrder,
   updateOrder,
   applyTransition,

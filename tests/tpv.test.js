@@ -10,14 +10,17 @@ process.env.DATA_DIR = path.join(tmp, 'data');
 process.env.PUBLIC_DIR = path.join(tmp, 'public');
 process.env.ADMIN_PASSWORD = 'test-password-123';
 process.env.ORDERING_ENABLED = 'true';
+process.env.ORDER_POW_BITS = '4';
+process.env.ORDER_MAX_WAITING = '15';
 process.env.ORDER_CONFIRM_NEW = 'true';
 process.env.ORDER_MAX_ACTIVE_PER_PHONE = '1000';
-process.env.ORDERS_TPV_TOKEN = 'token-de-prueba';
+process.env.ORDERS_TPV_TOKEN = 'token-de-prueba-con-mas-de-32-caracteres';
 process.env.ORDERS_TEST_MODE = 'false';
 fs.mkdirSync(process.env.DATA_DIR, { recursive: true });
 
 const { createApp } = require('../src/app');
 const orderLimiter = require('../src/services/order-limiter');
+const { orderRequest } = require('./helpers/order-request');
 const tillPresence = require('../src/services/till-presence');
 
 const file = (name) => path.join(process.env.DATA_DIR, name);
@@ -25,17 +28,25 @@ let server;
 let base;
 
 const call = async (method, route, body, token) => {
+  let extra = {};
+  if (method === 'POST' && route === '/api/orders') {
+    const made = await orderRequest(base, body);
+    body = made.body;
+    extra = made.headers;
+  }
   const res = await fetch(base + route, {
     method,
     headers: {
       'Content-Type': 'application/json',
+      ...extra,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, json: await res.json().catch(() => null) };
 };
-const till = (method, route, body) => call(method, `/api/tpv${route}`, body, 'token-de-prueba');
+const till = (method, route, body) =>
+  call(method, `/api/tpv${route}`, body, 'token-de-prueba-con-mas-de-32-caracteres');
 const place = () =>
   call('POST', '/api/orders', {
     customer: { name: 'Ana', phone: '612 34 56 70' },
@@ -97,11 +108,15 @@ test('accept with a time, then ask for more: the customer sees both', async () =
   assert.equal(mine.cancellable, false);
   assert.equal(minutesLeft(mine.readyAt), 60);
 
-  await till('POST', `/orders/${o.id}/delay`, { minutes: 15 });
+  const more = { minutes: 15, from: mine.readyAt };
+  await till('POST', `/orders/${o.id}/delay`, more);
+  await till('POST', `/orders/${o.id}/delay`, more); // repeated: not added twice
   mine = await seen(json);
   assert.equal(minutesLeft(mine.readyAt), 75);
   assert.equal(mine.delayed, true);
-  assert.equal((await till('POST', `/orders/${o.id}/accept`, {})).status, 409);
+  const again = await till('POST', `/orders/${o.id}/accept`, {});
+  assert.equal(again.status, 200); // repeated: same order, same time
+  assert.equal(again.json.order.readyAt, mine.readyAt);
 });
 
 test('an accepted order keeps coming until the till says it saved it', async () => {

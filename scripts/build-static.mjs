@@ -51,6 +51,7 @@ const {
   CSP,
   REFERRER_POLICY,
 } = require('../src/config');
+const { applyOrderingBlocks } = require('../src/lib/ordering-blocks');
 const { createApp } = require('../src/app');
 const { ensureThemeCss, themeColor } = require('../src/services/theme-store');
 
@@ -110,6 +111,15 @@ async function htmlFiles(dir) {
     else if (entry.name.endsWith('.html')) out.push(full);
   }
   return out;
+}
+
+// This site takes no orders: the legal pages must not say it does.
+async function dropOrderingTexts() {
+  for (const file of await htmlFiles(DIST_DIR)) {
+    const before = await fs.readFile(file, 'utf-8');
+    const after = applyOrderingBlocks(before, false);
+    if (after !== before) await fs.writeFile(file, after);
+  }
 }
 
 async function rewriteHtml() {
@@ -448,6 +458,7 @@ async function main() {
     server.close();
   }
 
+  await dropOrderingTexts();
   const rewritten = await rewriteHtml();
   if (rewritten) log(`${rewritten} URLs absolutas → ${SITE_DOMAIN}`);
   if (!justEatVisible(await readSnapshot('site')))

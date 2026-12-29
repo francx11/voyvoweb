@@ -406,6 +406,13 @@
       '<div class="field" id="vv-c-cash-wrap"><label for="vv-c-cash">¿Necesitas cambio?</label>' +
         '<select id="vv-c-cash" name="cashWith"></select></div>' +
       '</section>' +
+      // First layer of the privacy information (art. 13 RGPD, art. 11 LOPDGDD).
+      // No tick box: the order itself is the legal basis and there is no advertising.
+      '<section class="cart-legal" aria-label="Protección de datos">' +
+        '<p><strong>Tus datos.</strong> Los trata VORTEX MASA Y FUEGO, S.L. para preparar, entregar y cobrar tu pedido y para evitar pedidos falsos. ' +
+        'No los usamos para publicidad. Puedes pedir verlos, corregirlos o borrarlos: <a href="/privacidad/#pedidos" target="_blank" rel="noopener">más información</a>.</p>' +
+        '<p>¿Alergias? No las escribas aquí: llámanos al <a href="tel:' + onPage('.js-phone').replace(/\D/g, '') + '">' + esc(onPage('.js-phone')) + '</a> antes de pedir.</p>' +
+      '</section>' +
       // Trap for form-filling programs: out of sight and out of the tab order.
       '<div class="cart-trap" aria-hidden="true"><label for="vv-c-website">No rellenar</label>' +
         '<input type="text" id="vv-c-website" name="vv_website" tabindex="-1" autocomplete="off"></div>' +
@@ -416,7 +423,8 @@
     return '<dl class="cart-sums" id="vv-c-sums"></dl>' +
       '<p class="cart-why" id="vv-c-why" role="status" hidden></p>' +
       '<p class="cart-error" id="vv-c-error" role="alert" hidden></p>' +
-      '<button type="submit" form="vv-checkout-form" class="btn btn-primary cart-submit" id="vv-c-submit">Hacer pedido</button>';
+      '<button type="submit" form="vv-checkout-form" class="btn btn-primary cart-submit" id="vv-c-submit">Pedir con obligación de pago</button>' +
+      '<p class="cart-terms">Al pedir aceptas las <a href="/aviso-legal/#pedidos" target="_blank" rel="noopener">condiciones</a>.</p>';
   }
 
   function buildCheckout() {
@@ -431,6 +439,7 @@
     $$('input[name="payment"]').forEach(function (r) { r.addEventListener('change', updateCheckoutDerived); });
     wireAddressAutocomplete();
     onFulfillmentChange();
+    prepareProof(); // done in the background while the form is filled in
   }
 
   function onFulfillmentChange() {
@@ -560,7 +569,7 @@
 
     $('#vv-c-sums').innerHTML = (fee
       ? '<div><dt>Productos</dt><dd>' + formatPrice(subtotal) + '</dd></div><div><dt>Envío</dt><dd>' + formatPrice(fee) + '</dd></div>'
-      : '') + '<div class="cart-sums-total"><dt>Total</dt><dd>' + formatPrice(total) + '</dd></div>';
+      : '') + '<div class="cart-sums-total"><dt>Total <small>IVA incluido</small></dt><dd>' + formatPrice(total) + '</dd></div>';
     updateCashOptions(total);
 
     var missing = type === 'delivery' ? round2(Number(delivery.minimum || 0) - subtotal) : 0;
@@ -577,6 +586,91 @@
     var whyEl = $('#vv-c-why');
     if (whyEl) { whyEl.textContent = why; whyEl.hidden = !why; }
     if (submitBtn) submitBtn.disabled = closed || orderingConfig.tillMissing || hasBlockedLine || belowMinimum || cart.length === 0 || submitting;
+  }
+
+  /* ── Sending: proof of work and a key that makes it safe to repeat ───── */
+  var proofPromise = null;
+
+  function toHex(buffer) {
+    return Array.prototype.map.call(new Uint8Array(buffer), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function sha256(text) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)); }
+
+  // Finds the number the server asks for (src/services/bot-check.js). In small
+  // batches, so typing stays smooth meanwhile.
+  function solveChallenge(c) {
+    var next = 0;
+    function solves(buffer) { return new DataView(buffer).getUint32(0) >>> (32 - c.bits) === 0; }
+    function batch() {
+      var first = next;
+      var jobs = [];
+      for (; next < first + 300; next++) jobs.push(sha256(c.challenge + ':' + next));
+      return Promise.all(jobs).then(function (hashes) {
+        for (var i = 0; i < hashes.length; i++) if (solves(hashes[i])) return { challenge: c.challenge, nonce: first + i };
+        return new Promise(function (resolve) { setTimeout(resolve, 0); }).then(batch);
+      });
+    }
+    return batch();
+  }
+  function prepareProof() {
+    if (proofPromise) return proofPromise;
+    proofPromise = fetch('/api/orders/challenge')
+      .then(function (r) { return r.json(); })
+      .then(solveChallenge);
+    proofPromise.catch(function () { proofPromise = null; }); // offline: tried again when sending
+    return proofPromise;
+  }
+
+  // Same order again (lost connection, page reloaded) → same key, and the server
+  // answers with the order it already has. Only a fingerprint is kept, never the
+  // customer's data; unanswered orders expire in 20 minutes, and so does this.
+  var SENDING_KEY = 'vv_sending';
+  var SENDING_TTL = 20 * 60 * 1000;
+  function requestKey(bodyText) {
+    return sha256(bodyText).then(function (hash) {
+      var print = toHex(hash);
+      try {
+        var saved = JSON.parse(sessionStorage.getItem(SENDING_KEY) || 'null');
+        if (saved && saved.print === print && Date.now() - saved.at < SENDING_TTL) return saved.key;
+      } catch (e) { /* storage blocked */ }
+      var key = toHex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+      try { sessionStorage.setItem(SENDING_KEY, JSON.stringify({ print: print, key: key, at: Date.now() })); } catch (e) { /* storage blocked */ }
+      return key;
+    });
+  }
+  function forgetRequestKey() {
+    try { sessionStorage.removeItem(SENDING_KEY); } catch (e) { /* storage blocked */ }
+  }
+
+  function sendOrder(body, isRetry) {
+    var key;
+    return requestKey(JSON.stringify(body))
+      .then(function (k) { key = k; return prepareProof(); })
+      .then(function (proof) {
+        var aborter = new AbortController();
+        var timer = setTimeout(function () { aborter.abort(); }, 20000);
+        return fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+          body: JSON.stringify(Object.assign({}, body, { proof: proof })),
+          signal: aborter.signal,
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (json) {
+            clearTimeout(timer);
+            return { ok: r.ok, status: r.status, json: json };
+          });
+        });
+      })
+      .then(function (res) {
+        // The proof had expired: do another and send it again, once.
+        if (res.status === 428) {
+          proofPromise = null;
+          if (!isRetry) return sendOrder(body, true);
+        }
+        // Nothing usable was created under this key.
+        if (res.status === 422 || res.status === 502) forgetRequestKey();
+        return res;
+      });
   }
 
   function onSubmitOrder(e) {
@@ -622,12 +716,7 @@
     submitBtn.disabled = true;
     submitBtn.textContent = 'Enviando…';
 
-    fetch('/api/orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (json) { return { ok: r.ok, json: json }; }); })
+    sendOrder(body)
       .then(function (res) {
         if (!res.ok) {
           submitting = false;
@@ -641,6 +730,7 @@
           window.location.href = res.json.checkoutUrl;
           return;
         }
+        forgetRequestKey();
         try { localStorage.removeItem(CART_KEY); } catch (err) { /* storage blocked */ }
         window.location.href = '/pedido.html?id=' + encodeURIComponent(res.json.orderId) +
           '&t=' + encodeURIComponent(res.json.token);
@@ -648,7 +738,7 @@
       .catch(function () {
         submitting = false;
         submitBtn.textContent = originalLabel;
-        errorEl.textContent = 'No se pudo enviar el pedido. Comprueba tu conexión e inténtalo de nuevo.';
+        errorEl.textContent = 'No sabemos si tu pedido ha llegado. Comprueba tu conexión y pulsa otra vez: no se hará dos veces.';
         errorEl.hidden = false;
         updateCheckoutDerived();
       });
@@ -723,6 +813,12 @@
     var html = '';
     if (item.image) html += '<img class="cart-modal-photo" src="' + esc(item.image) + '" alt="" width="960" height="720">';
     if (item.description) html += '<p class="cart-modal-desc">' + esc(item.description) + '</p>';
+    // Allergens have to be known before buying (Reglamento UE 1169/2011, art. 14).
+    var phone = esc(onPage('.js-phone'));
+    html += '<p class="cart-modal-allergens">' + ((item.allergens || []).length
+      ? '<strong>Alérgenos:</strong> ' + item.allergens.map(esc).join(', ') +
+        ((item.traces || []).length ? '. Puede contener trazas de ' + item.traces.map(esc).join(', ') : '') + '. Los extras pueden añadir otros.'
+      : '<strong>Alérgenos:</strong> pregúntanos en el ' + phone + '.') + '</p>';
     if (sizes && sizes.length) {
       html += '<fieldset class="cart-modal-sizes"><legend>Tamaño</legend>' +
         sizes.map(function (s, i) {

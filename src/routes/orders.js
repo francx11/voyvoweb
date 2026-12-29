@@ -1,14 +1,17 @@
 // Online orders: public creation/status plus the admin list and state
 // changes. Prices are never taken from the client (see order-pricing.js).
+const crypto = require('crypto');
 const { Router } = require('express');
 const { FEATURES, ORDERING_FILE, ORDER_CANCEL_WINDOW } = require('../config');
 const { readJSON } = require('../lib/json-store');
+const { cleanText } = require('../lib/clean-text');
 const requireAuth = require('../middleware/require-auth');
 const { priceOrder } = require('../services/order-pricing');
 const { isOpenNow, madridParts } = require('../services/ordering-schedule');
 const orders = require('../services/orders-store');
 const guard = require('../services/order-guard');
 const orderLimiter = require('../services/order-limiter');
+const botCheck = require('../services/bot-check');
 const stripeClient = require('../services/stripe-client');
 const actions = require('../services/order-actions');
 const tillPresence = require('../services/till-presence');
@@ -16,6 +19,12 @@ const tillPresence = require('../services/till-presence');
 const router = Router();
 
 const { bad } = actions;
+
+const holdsToken = (order, sent) =>
+  crypto.timingSafeEqual(
+    crypto.createHash('sha256').update(order.publicToken).digest(),
+    crypto.createHash('sha256').update(String(sent)).digest()
+  );
 
 // Until the shop accepts it nobody has cooked anything: the customer can always
 // back out. Orders paid online keep a short window after paying.
@@ -30,30 +39,24 @@ function isCancellable(order) {
 
 function sanitizeCustomer(body, zones) {
   const c = body.customer || {};
-  const name = String(c.name || '')
-    .trim()
-    .slice(0, 80);
+  const name = cleanText(c.name, 80);
   const phone = String(c.phone || '')
     .replace(/[^\d+ ]/g, '')
     .trim()
     .slice(0, 20);
   if (name.length < 2) throw bad(400, 'Nombre requerido');
   if (!guard.isPlausiblePhone(phone)) throw bad(400, 'Teléfono no válido');
-  const email = String(c.email || '')
-    .trim()
-    .slice(0, 120);
+  const email = cleanText(c.email, 120);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad(400, 'Email no válido');
 
   const f = body.fulfillment || {};
   const type = f.type === 'delivery' ? 'delivery' : f.type === 'pickup' ? 'pickup' : null;
   if (!type) throw bad(400, 'Tipo de pedido no válido');
-  const fulfillment = { type, notes: String(f.notes || '').slice(0, 300) };
+  const fulfillment = { type, notes: cleanText(f.notes, 300) };
   if (type === 'delivery') {
     fulfillment.zone = String(f.zone || '');
     if (!zones.includes(fulfillment.zone)) throw bad(422, 'Zona de reparto no disponible');
-    fulfillment.address = String(f.address || '')
-      .trim()
-      .slice(0, 200);
+    fulfillment.address = cleanText(f.address, 200);
     if (fulfillment.address.length < 5) throw bad(400, 'Dirección requerida');
     fulfillment.needsCardTerminal = payAtDoorOf(body) === 'card';
   }
@@ -80,14 +83,56 @@ function refuse(kind) {
   if (kind === 'no_till') {
     return bad(503, `Ahora mismo no podemos recibir pedidos por la web. ${call} y te atendemos`);
   }
+  if (kind === 'flood') {
+    return bad(503, `Tenemos demasiados pedidos esperando en la web. ${call} y te atendemos`);
+  }
   if (kind === 'too_many') return bad(409, `Ya tienes pedidos en marcha. ${call} para añadir algo`);
   return bad(403, `No podemos aceptar este pedido por la web. ${call} y te atendemos`);
 }
+
+// ── Same request, same order ───────────────────────────────────────────────
+// The page makes up a key for each order and repeats it if it has to send it
+// again (double tap, lost connection). The same key never creates a second one.
+const REQUEST_KEY = /^[\w-]{20,80}$/;
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+function requestOf(req) {
+  const key = String(req.headers['idempotency-key'] || '');
+  if (!REQUEST_KEY.test(key)) throw bad(400, 'Falta la clave del pedido. Recarga la página');
+  const body = { ...req.body };
+  delete body.proof;
+  return { key: sha256(key), body: sha256(JSON.stringify(body)) };
+}
+
+const created = (order) => ({
+  orderId: order.id,
+  code: order.code,
+  token: order.publicToken,
+  total: order.total,
+  ...(order.payment.checkoutUrl ? { checkoutUrl: order.payment.checkoutUrl } : {}),
+});
+
+// Without this work done no order is taken (services/bot-check.js).
+router.get('/challenge', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(botCheck.issue());
+});
 
 // Public: create an order. Persists before any Stripe call so a crash can
 // never lose a paid-for order.
 router.post('/', async (req, res, next) => {
   try {
+    const request = requestOf(req);
+    // Before any other check: the order exists, whatever has changed since.
+    const earlier = orders.findByRequestKey(request.key);
+    if (earlier) {
+      if (earlier.request.body !== request.body) {
+        throw bad(422, 'Ese pedido ya se envió con otros datos. Recarga la página');
+      }
+      if (earlier.status === 'pending_payment' && !earlier.payment.checkoutUrl) {
+        throw bad(409, 'Tu pedido se está enviando. Espera unos segundos');
+      }
+      return res.status(200).json(created(earlier));
+    }
     const ordering = readJSON(ORDERING_FILE, {});
     if (ordering.enabled === false) throw bad(503, 'Los pedidos online están desactivados');
     if (orderLimiter.isLimited(req.ip)) {
@@ -109,6 +154,9 @@ router.post('/', async (req, res, next) => {
     const pricing = priceOrder(req.body.items, fulfillment.type);
 
     orderLimiter.register(req.ip);
+    if (!botCheck.isSolved(req.body.proof)) {
+      throw bad(428, 'No hemos podido comprobar tu pedido. Inténtalo de nuevo');
+    }
     const review =
       paymentMethod === 'stripe'
         ? { reasons: [] } // already paid: nothing to fake
@@ -116,6 +164,7 @@ router.post('/', async (req, res, next) => {
             {
               customer,
               fulfillment,
+              items: pricing.items,
               total: pricing.total,
               // Hidden field no person can see or fill (cart.js).
               looksAutomated: Boolean(req.body.website),
@@ -126,7 +175,9 @@ router.post('/', async (req, res, next) => {
 
     const atDoor = paymentMethod === 'on_receipt';
     const payAtDoor = atDoor ? payAtDoorOf(req.body) : undefined;
+    botCheck.spend(req.body.proof);
     const order = orders.createOrder({
+      request,
       customer,
       fulfillment,
       paymentMethod,
@@ -136,7 +187,6 @@ router.post('/', async (req, res, next) => {
       reviewReasons: review.reasons,
     });
 
-    let checkoutUrl;
     if (paymentMethod === 'stripe') {
       let session;
       try {
@@ -146,19 +196,14 @@ router.post('/', async (req, res, next) => {
         orders.applyTransition(order.id, 'cancelled');
         throw bad(502, 'No se pudo iniciar el pago, inténtalo de nuevo');
       }
+      order.payment.checkoutUrl = session.url;
       orders.updateOrder(order.id, (o) => {
         o.payment.stripeSessionId = session.id;
+        o.payment.checkoutUrl = session.url;
       });
-      checkoutUrl = session.url;
     }
 
-    res.status(201).json({
-      orderId: order.id,
-      code: order.code,
-      token: order.publicToken,
-      total: order.total,
-      ...(checkoutUrl ? { checkoutUrl } : {}),
-    });
+    res.status(201).json(created(order));
   } catch (err) {
     next(err);
   }
@@ -196,7 +241,7 @@ router.post('/:id/fake', requireAuth, (req, res, next) => {
 // Admin: tell the customer it will take longer.
 router.post('/:id/delay', requireAuth, (req, res, next) => {
   try {
-    res.json(actions.delay(req.params.id, (req.body || {}).minutes));
+    res.json(actions.delay(req.params.id, (req.body || {}).minutes, (req.body || {}).from));
   } catch (err) {
     next(err);
   }
@@ -206,9 +251,10 @@ router.post('/:id/delay', requireAuth, (req, res, next) => {
 // ids alone reveal nothing. Lazily reconciles against Stripe so a missed
 // webhook cannot strand a paid order (also lets local dev skip webhooks).
 router.get('/:id/status', async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
   try {
     let order = orders.getOrder(req.params.id);
-    if (!order || order.publicToken !== req.query.t) throw bad(404, 'Pedido no encontrado');
+    if (!order || !holdsToken(order, req.query.t)) throw bad(404, 'Pedido no encontrado');
 
     if (
       order.status === 'pending_payment' &&
@@ -257,7 +303,11 @@ router.get('/:id/status', async (req, res, next) => {
 router.post('/:id/cancel', async (req, res, next) => {
   try {
     const order = orders.getOrder(req.params.id);
-    if (!order || order.publicToken !== req.query.t) throw bad(404, 'Pedido no encontrado');
+    if (!order || !holdsToken(order, req.query.t)) throw bad(404, 'Pedido no encontrado');
+    // Sent twice: it is cancelled, which is what the customer wants to know.
+    if (order.status === 'cancelled') {
+      return res.json({ status: order.status, paymentStatus: order.payment.status });
+    }
     if (!isCancellable(order)) {
       throw bad(409, 'Ya no se puede cancelar este pedido, llámanos si necesitas ayuda');
     }

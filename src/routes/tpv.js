@@ -13,12 +13,18 @@ const { bad } = actions;
 
 const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
 
+// The bearer says it is a till of the shop; X-Till, which one.
 router.use((req, res, next) => {
   const sent = String(req.headers.authorization || '').replace(/^Bearer /, '');
   if (!crypto.timingSafeEqual(digest(sent), digest(ORDERS_TPV_TOKEN))) {
     return res.status(401).json({ error: 'Token no válido' });
   }
   res.set('Cache-Control', 'no-store');
+  if (!tillPresence.claim(String(req.headers['x-till'] || '').slice(0, 64))) {
+    return res
+      .status(423)
+      .json({ error: 'Los pedidos de la web los está recibiendo otro equipo. Usa solo uno.' });
+  }
   next();
 });
 
@@ -48,7 +54,6 @@ const forTill = (o) => ({
 // is closed halfway through accepting, the order comes back instead of getting
 // lost.
 router.get('/orders', (_req, res) => {
-  tillPresence.seen();
   const list = orders
     .listOrders()
     .filter((o) => o.status === 'to_confirm' || (o.status === 'confirmed' && !o.tillAt))
@@ -72,7 +77,7 @@ router.post(
 );
 router.post(
   '/orders/:id/delay',
-  action((id, body) => actions.delay(id, body.minutes))
+  action((id, body) => actions.delay(id, body.minutes, body.from))
 );
 router.post(
   '/orders/:id/reject',

@@ -33,6 +33,8 @@ function find(id) {
 function accept(id, rawMinutes) {
   const minutes = minutesOf(rawMinutes, ORDER_WAIT.max);
   const order = find(id);
+  // Asked again because the first answer got lost: same order, same time.
+  if (order.status === 'confirmed' && order.acceptedAt) return order;
   // An unpaid card order can only be confirmed by Stripe.
   if (order.status !== 'to_confirm') throw bad(409, 'Este pedido ya no está esperando');
   return orders.applyTransition(id, 'confirmed', (o) => {
@@ -42,12 +44,15 @@ function accept(id, rawMinutes) {
 }
 
 // Adds minutes to the promised time (or to now, if it has already passed).
-function delay(id, rawMinutes) {
+// `from` is the promised time the caller was looking at: if it has changed since,
+// the minutes were already added (a repeated request) and are not added again.
+function delay(id, rawMinutes, from) {
   const minutes = minutesOf(rawMinutes, 10);
   const order = find(id);
   if (!['confirmed', 'preparing', 'ready', 'out_for_delivery'].includes(order.status)) {
     throw bad(409, 'Este pedido ya no está en marcha');
   }
+  if (from !== undefined && (from || null) !== (order.readyAt || null)) return order;
   return orders.updateOrder(id, (o) => {
     o.readyAt = inMinutes(minutes, Math.max(Date.now(), Date.parse(o.readyAt) || 0));
     o.delayed = true;
