@@ -23,6 +23,7 @@ import {
   applyJustEat,
   justEatVisible,
   applyGallery,
+  applyHomeMeta,
   applyHeroMode,
   applyFavorites,
   applyOffers,
@@ -123,8 +124,10 @@ async function rewriteHtml() {
   const offers = await readSnapshot('offers');
   const ordering = await readSnapshot('ordering/config');
   html = applyHeroMode(html, { offers, ordering });
+  const menu = await readSnapshot('menu');
+  html = applyHomeMeta(html, { menu, ordering });
   html = applyFavorites(html, {
-    menu: await readSnapshot('menu'),
+    menu,
     site: await readSnapshot('site'),
     ordering,
   });
@@ -206,6 +209,8 @@ async function assertBusinessData() {
     `"latitude": ${BUSINESS.geo.latitude}`,
     `"longitude": ${BUSINESS.geo.longitude}`,
     BUSINESS.placeId,
+    `"alternateName": "${BUSINESS.alternateName}"`,
+    BUSINESS.disambiguation,
     ...BUSINESS.sameAs,
   ];
   // Las zonas de reparto de ordering.json, una a una, en el areaServed escrito

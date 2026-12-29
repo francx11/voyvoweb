@@ -357,3 +357,34 @@ test('banda de ofertas: la escribe el build con el mismo marcado que main.js', a
   assert.strictEqual(applyOffers(index, { active: true, items: [] }), index);
   assert.throws(() => applyOffers('<main></main>', { active: true, items: [] }), /offers/);
 });
+
+test('descripción de la portada: precio y horario salen de los datos', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { homeDescription, applyHomeMeta } = await import('../scripts/lib/pages.mjs');
+  const week = (w) =>
+    Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, w]));
+  const schedule = {
+    ...week([['19:30', '23:30']]),
+    sat: [
+      ['13:30', '15:30'],
+      ['19:30', '23:30'],
+    ],
+  };
+  const menu = [...MENU, { name: 'Agua', category: 'Bebidas', active: true, price: 1 }];
+  const text = homeDescription({ menu, ordering: { ...ORDERING, schedule } });
+  assert.ok(text.includes('desde 8,50 €'), text); // la bebida no cuenta
+  assert.ok(text.includes('Todos los días de 19:30 a 23:30'), text);
+
+  // Un día cerrado: no se puede decir «todos los días».
+  const closed = homeDescription({
+    menu,
+    ordering: { ...ORDERING, schedule: { ...schedule, mon: [] } },
+  });
+  assert.ok(!closed.includes('Todos los días'), closed);
+
+  const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf-8');
+  const html = applyHomeMeta(index, { menu, ordering: { ...ORDERING, schedule } });
+  assert.ok(html.includes(`<meta name="description" content="${text}">`));
+  assert.throws(() => applyHomeMeta('<head></head>', { menu }), /description/);
+});

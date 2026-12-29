@@ -330,7 +330,7 @@ test('/a-domicilio/ lista las zonas, el envío y el horario de los datos', () =>
   assert.ok(page.includes('Sin pedido mínimo'), 'sin la ficha de recogida');
   assert.ok(page.includes(`Envío ${euro(ordering.delivery.fee)}`), 'sin gastos de envío');
   assert.ok(page.includes(config.site.hours.split('\n')[0]), 'sin horario');
-  assert.match(page, /<h1 class="page-title"[^>]*>Pizza a domicilio en Santa Fe/);
+  assert.match(page, /<h1 class="page-title"[^>]*>Pizza y comida a domicilio en Santa Fe/);
   assert.ok(page.includes('"@type": "FAQPage"'), 'sin FAQPage');
   // Cada pregunta del JSON-LD tiene que verse en la página: Google no quiere
   // marcado que el visitante no ve.

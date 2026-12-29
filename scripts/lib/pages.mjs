@@ -60,6 +60,38 @@ function fillById(html, id, value) {
   return html.replace(re, (_, open, _tag, close) => open + value + close);
 }
 
+// Descripción de la portada en Google, con el precio y el horario de los datos
+// (ordering.json y menu.json) para que nunca anuncie uno viejo. El horario solo
+// entra si hay una franja que se repite los siete días.
+export function homeDescription({ menu, ordering } = {}) {
+  const { tiers = {}, schedule = {} } = ordering || {};
+  const prices = cartaItems(menu || [], ordering || {})
+    .filter((item) => /^pizzas/i.test(item.category || ''))
+    .flatMap((item) => (sizesOf(item, tiers) || [item]).map((s) => Number(s.price)))
+    .filter((price) => price > 0);
+  const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => schedule[d] || []);
+  const daily = days[0].find(([open, close]) =>
+    days.every((windows) => windows.some((w) => w[0] === open && w[1] === close))
+  );
+  return (
+    'Pizza artesanal en Santa Fe (Granada), a domicilio o para recoger' +
+    (prices.length ? `, desde ${euro(Math.min(...prices))}` : '') +
+    '.' +
+    (daily ? ` Todos los días de ${daily[0]} a ${daily[1]}.` : '') +
+    ' Llama al 958 44 28 47.'
+  );
+}
+
+const HOME_META = /(<meta (?:name="description"|property="og:description") content=")[^"]*(">)/g;
+
+export function applyHomeMeta(html, data) {
+  if ((html.match(HOME_META) || []).length !== 2) {
+    throw new Error('index.html: faltan description u og:description');
+  }
+  const text = esc(homeDescription(data));
+  return html.replace(HOME_META, (_, open, close) => open + text + close);
+}
+
 // Selector «A domicilio / Para recoger» del hero: va ya escrito desde el build.
 // Si lo rellenara solo main.js, llegaría tarde y empujaría el hero (la píldora
 // de oferta que había antes medía CLS 0,28 en móvil). Mismas reglas que
@@ -548,7 +580,7 @@ ${group.items
       '@context': 'https://schema.org',
       '@type': 'Menu',
       '@id': `https://${domain}/carta/#carta`,
-      name: 'Carta de Pizzería Voy Volando',
+      name: 'Carta de Pizzería Voy Volando, Santa Fe (Granada)',
       inLanguage: 'es-ES',
       url: `https://${domain}/carta/`,
       hasMenuSection: groups.map((group) => ({
@@ -571,7 +603,7 @@ ${group.items
         <header class="carta-header">
           <span class="eyebrow">Nuestras pizzas</span>
           <h1 class="section-title">La carta de Voy Volando en Santa Fe</h1>
-          <p class="section-intro">Clásicas y gourmet, con ingredientes frescos. Pídelas a domicilio en Santa Fe y alrededores o pasa a recogerlas por el local.</p>
+          <p class="section-intro">Clásicas y gourmet, con ingredientes frescos. Pídelas a domicilio en Santa Fe y alrededores o pasa a recogerlas por ${esc((site && site.address) || 'C. Cristóbal Colón, 7')}. Carta y precios solo del Voy Volando de Santa Fe (Granada).</p>
           <p class="carta-quick"><a href="tel:958442847" class="carta-quick-call" data-source="carta-cabecera">Pedir · 958 44 28 47</a><a href="/a-domicilio/#zonas">Zonas y condiciones de reparto</a></p>
         </header>
 
@@ -601,9 +633,9 @@ ${dishCarousel(carouselItems(items, site), tiers)}
     preloadFonts: ['barlow-600-latin.woff2', 'barlow-condensed-600-latin.woff2'],
     site,
     ordering,
-    title: 'Carta y precios — Pizzería Voy Volando, Santa Fe (Granada)',
+    title: 'Carta de Voy Volando Santa Fe (Granada) con precios',
     description:
-      'Carta completa de Pizzería Voy Volando en Santa Fe (Granada): pizzas clásicas, especiales y gourmet, gratinados, tacos franceses, camperos, pastas, ensaladas y postres con sus precios. A domicilio o para recoger.',
+      'Carta y precios de la Pizzería Voy Volando de Santa Fe (Granada): pizzas, gratinados, tacos franceses, camperos y pastas. Pide al 958 44 28 47.',
     jsonLd,
     body,
   });
@@ -686,6 +718,8 @@ function restaurantLd({ domain, address, zones, business }) {
     '@type': 'Restaurant',
     '@id': `https://${domain}/#restaurant`,
     name: 'Pizzería Voy Volando',
+    alternateName: business.alternateName,
+    disambiguatingDescription: business.disambiguation,
     url: `https://${domain}/`,
     telephone: '+34958442847',
     email: 'info@voyvolandosantafe.com',
@@ -885,6 +919,14 @@ export function renderADomicilio({ domain, site, ordering, business }) {
   const zoneText = joinList(zones);
   const termsText = terms.length ? `${terms.join(' · ')}.` : '';
 
+  // Los pueblos sin mínimo publicado tienen su propia pregunta, con su nombre.
+  const askZones = zoneTermsOf(delivery).filter((z) => z.minimum == null);
+  const askNames = joinList(askZones.map((z) => z.name));
+  const sameFee = askZones.every((z) => z.fee === askZones[0].fee);
+  const askFees = sameFee
+    ? `Gastos de envío: ${feeText(askZones[0] && askZones[0].fee)}.`
+    : `Gastos de envío: ${askZones.map((z) => `${z.name}, ${feeText(z.fee)}`).join('; ')}.`;
+
   const faq = [
     {
       q: '¿Hasta dónde lleváis las pizzas?',
@@ -893,6 +935,18 @@ export function renderADomicilio({ domain, site, ordering, business }) {
         : 'Llámanos al 958 44 28 47 y te decimos si llegamos a tu casa.',
     },
     ...(termsText ? [{ q: '¿Cuánto cuesta el envío?', a: termsText }] : []),
+    ...(askZones.length
+      ? [
+          {
+            q: `¿Lleváis comida a domicilio a ${askNames}?`,
+            a: `Sí. ${askFees} El pedido mínimo te lo decimos al llamar, según lo que pidas.`,
+          },
+        ]
+      : []),
+    {
+      q: '¿Solo lleváis pizzas?',
+      a: 'No. También gratinados, tacos franceses, camperos, pastas, ensaladas y postres. Está todo en la carta, con sus precios.',
+    },
     {
       q: '¿Puedo pasar a recogerla?',
       a: `Sí. Pide por teléfono y recógela en ${address}, ${city}. No tenemos sala: solo reparto y recogida.`,
@@ -981,8 +1035,8 @@ ${hours.map((h) => `          <li>${esc(h)}</li>`).join('\n')}
   const body = `    <section class="page-hero section-navy" aria-labelledby="page-title">
       <div class="container page-hero-inner">
         <span class="eyebrow">Reparto a domicilio</span>
-        <h1 class="page-title" id="page-title">Pizza a domicilio en Santa Fe y pueblos cercanos</h1>
-        <p class="page-lead">Pizza artesanal recién hecha, llevada a tu puerta${
+        <h1 class="page-title" id="page-title">Pizza y comida a domicilio en Santa Fe y pueblos cercanos</h1>
+        <p class="page-lead">Pizzas artesanas, tacos franceses, camperos y pastas recién hechos, llevados a tu puerta${
           zones.length ? ` en ${esc(zoneText)}` : ''
         }. Pide por teléfono: sin plataformas ni comisiones.</p>
         <div class="hero-actions">
@@ -1035,10 +1089,10 @@ ${faqItems}
     path: '/a-domicilio/',
     site,
     ordering,
-    title: 'Pizza a domicilio en Santa Fe y la Vega — Voy Volando',
-    description: `Pizza artesanal a domicilio${
+    title: 'Pizza y comida a domicilio en Santa Fe (Granada) | Voy Volando',
+    description: `Pizza y comida a domicilio${
       zones.length ? ` en ${zoneText}` : ' en Santa Fe (Granada)'
-    }. Pide por teléfono al 958 44 28 47.`,
+    }.${delivery.fee != null ? ` Envío ${euro(delivery.fee)}.` : ''} Llama al 958 44 28 47.`,
     jsonLd,
     body,
   });

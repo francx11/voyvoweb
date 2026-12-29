@@ -32,6 +32,10 @@ module.exports = {
   // parámetros de sesión.
   BUSINESS: {
     placeId: 'ChIJk6fHXwz_cQ0R2Wk0sAhpZ9s',
+    alternateName: 'Voy Volando Santa Fe',
+    // Muchas búsquedas de «voy volando» son de locales de otros pueblos.
+    disambiguation:
+      'Pizzería Voy Volando de Santa Fe (Granada), en C. Cristóbal Colón, 7. No confundir con las pizzerías Voy Volando de otros pueblos.',
     geo: { latitude: 37.19014, longitude: -3.71875 },
     mapsUrl: 'https://www.google.com/maps/place/?q=place_id:ChIJk6fHXwz_cQ0R2Wk0sAhpZ9s',
     sameAs: [
