@@ -1280,6 +1280,12 @@ main > section:not(.hero):not(#story) {
   border-radius: var(--radius); background: var(--paper-2);
 }
 @media (min-width: 420px) { .carta-item-photo { width: 104px; } }
+/* Con pedidos por la web: la foto, si hay, y debajo «Pedir». */
+.carta-item:has(> .carta-item-side) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.9rem; align-items: center;
+}
+.carta-item-side { display: grid; justify-items: center; gap: 0.5rem; }
+.carta-item-order { min-height: 44px; padding: 0.5rem 1.1rem; letter-spacing: 0.08em; box-shadow: none; }
 /* Alfa Slab como en la portada, a peso 400: es el único que tiene, y forzarle
    600 a este tamaño la emborronaba. */
 .carta-item-name {

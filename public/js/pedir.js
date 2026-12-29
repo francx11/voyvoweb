@@ -682,11 +682,15 @@
     document.addEventListener('visibilitychange', keepLive);
     drawOpen();
     drawMenu();
+    // From the delivery page: /pedir/?modo=recoger.
+    var query = new URLSearchParams(location.search);
+    var mode = { recoger: 'pickup', domicilio: 'delivery' }[query.get('modo')];
+    if (mode) cart.setMode(mode);
     var redraw = function () { drawMode(); drawCart(); drawBar(); VV.checkout.refresh(); };
     redraw();
     cart.onChange(redraw);
     // From the home page: /pedir/?plato=… opens that dish or offer.
-    var wanted = new URLSearchParams(location.search).get('plato');
+    var wanted = query.get('plato');
     history.replaceState(null, '', location.pathname + location.hash);
     if (wanted) { if (cart.offerOf(wanted)) openOffer(wanted); else openDish(wanted); }
   }).catch(function () {

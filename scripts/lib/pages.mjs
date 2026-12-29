@@ -172,11 +172,18 @@ export function applyBusinessTerms(html, ordering) {
 
 export function favorites(menu, ordering, site) {
   const withPhoto = cartaItems(menu, ordering).filter(
-    (item) => menuPhoto(item, site) && !NO_PHOTO_CATEGORIES.includes(item.category || '')
+    (item) =>
+      menuPhoto(item, site) &&
+      !item.addOn &&
+      item.category !== PROMO_CATEGORY &&
+      !NO_PHOTO_CATEGORIES.includes(item.category || '')
   );
   const rank = (item) => ({ Favorita: 0, Nueva: 1 })[item.tag] ?? 2;
   return withPhoto.sort((a, b) => rank(a) - rank(b)).slice(0, FAV_COUNT);
 }
+
+// Abre /pedir/ con ese plato u oferta ya elegido. Igual que en public/js/main.js.
+const orderHref = (id) => `/pedir/?plato=${encodeURIComponent(id)}`;
 
 function priceFrom(item, tiers) {
   const sizes = sizesOf(item, tiers);
@@ -186,7 +193,7 @@ function priceFrom(item, tiers) {
   return item.price != null ? euro(item.price) : '';
 }
 
-function favHtml(item, tiers) {
+function favHtml(item, tiers, orderingOn) {
   const price = priceFrom(item, tiers);
   const set = item.imageThumb
     ? ` srcset="${esc(item.imageThumb)} 240w, ${esc(item.image)} 960w" sizes="(max-width: 640px) 45vw, 340px"`
@@ -195,18 +202,21 @@ function favHtml(item, tiers) {
     ? `<span class="fav-tag">${esc(item.tag)}</span>`
     : '';
   return (
-    `<li><a class="fav" href="/carta/#cat-${esc(slug(item.category || ''))}">` +
+    `<li><a class="fav" href="${orderingOn ? orderHref(item.id) : `/carta/#cat-${esc(slug(item.category || ''))}`}">` +
     `<span class="fav-photo"><img src="${esc(item.image)}"${set} alt="${esc(item.imageAlt || '')}" width="960" height="960" loading="lazy" decoding="async">${tag}</span>` +
     `<span class="fav-name">${esc(item.name)}</span>` +
     (item.description ? `<span class="fav-desc">${esc(item.description)}</span>` : '') +
     (price ? `<span class="fav-price">${esc(price)}</span>` : '') +
+    (orderingOn ? '<span class="btn btn-primary fav-order">Pedir</span>' : '') +
     '</a></li>'
   );
 }
 
 export function applyFavorites(html, { menu, ordering, site }) {
   const tiers = (ordering && ordering.tiers) || {};
-  const items = favorites(menu, ordering, site).map((item) => favHtml(item, tiers));
+  const items = favorites(menu, ordering, site).map((item) =>
+    favHtml(item, tiers, !!(ordering && ordering.enabled))
+  );
   return fillById(html, 'fav-grid', items.join(''));
 }
 
@@ -230,7 +240,7 @@ const offerPhoto = (o) => {
 const priceMarked = (title) =>
   esc(title).replace(/(\d+(?:,\d+)?\s?€)/, '<span class="offer-price">$1</span>');
 
-export function applyOffers(html, offers) {
+export function applyOffers(html, offers, ordering) {
   if (!OFFERS.test(html)) throw new Error('index.html: sección #offers no encontrada');
   const items = (offers && offers.active && Array.isArray(offers.items) && offers.items) || [];
   if (!items.length) return html;
@@ -242,6 +252,9 @@ export function applyOffers(html, offers) {
         '<div class="offer-body">' +
         `<h3>${priceMarked(o.title)}</h3>` +
         (o.description ? `<p>${esc(o.description)}</p>` : '') +
+        (ordering && ordering.enabled && o.itemId
+          ? `<a class="btn btn-primary offer-order" href="${orderHref(o.itemId)}" aria-label="Pedir: ${esc(o.title)}">Pedir</a>`
+          : '') +
         '</div></article>'
     )
     .join('');
@@ -594,6 +607,25 @@ ${all
 `;
 }
 
+// El botón principal de cada página: con pedidos por la web lleva a /pedir/; sin
+// ellos, al teléfono. `call`: con pedidos, el teléfono se queda al lado.
+function orderButton(ordering, { source, phoneText, text = 'Pedir online', mode, call = true }) {
+  const phone = (cls, label) =>
+    `<a href="tel:958442847" class="btn ${cls}" data-source="${source}">${label}</a>`;
+  if (!ordering || !ordering.enabled) return phone('btn-primary', phoneText);
+  const online = `<a href="/pedir/${mode ? `?modo=${mode}` : ''}" class="btn btn-primary" data-source="${source}">${text}</a>`;
+  return call ? `${online}\n          ${phone('btn-outline', 'Llamar · 958 44 28 47')}` : online;
+}
+
+// Los mismos platos que deja añadir public/js/cart.js (isOrderable), más las
+// ofertas, que se abren en /pedir/ para elegir sus pizzas.
+function orderLink(item, ordering) {
+  if (!ordering || !ordering.enabled || item.addOn) return '';
+  const { mode } = item.pricing || {};
+  if (mode !== 'tier' && mode !== 'sizes' && item.price == null) return '';
+  return `<a href="${orderHref(item.id)}" class="btn btn-primary carta-item-order" data-source="carta-plato" aria-label="Pedir ${esc(item.name)}">Pedir</a>`;
+}
+
 export function renderCarta({ domain, menu, ordering, site }) {
   const tiers = (ordering && ordering.tiers) || {};
   const items = cartaItems(menu, ordering);
@@ -616,7 +648,15 @@ export function renderCarta({ domain, menu, ordering, site }) {
           }
           <ul class="carta-list">
 ${group.items
-  .map((item) => renderItem(item, tiers, rowPhoto(item), !!tierLine(group.items, tiers)))
+  .map((item) =>
+    renderItem(
+      item,
+      tiers,
+      rowPhoto(item),
+      !!tierLine(group.items, tiers),
+      orderLink(item, ordering)
+    )
+  )
   .join('\n')}
           </ul>
         </section>`
@@ -652,7 +692,7 @@ ${group.items
           <span class="eyebrow">Nuestras pizzas</span>
           <h1 class="section-title">La carta de Voy Volando en Santa Fe</h1>
           <p class="section-intro">Clásicas y gourmet, con ingredientes frescos. Pídelas a domicilio en Santa Fe y alrededores o pasa a recogerlas por ${esc((site && site.address) || 'C. Cristóbal Colón, 7')}. Carta y precios solo del Voy Volando de Santa Fe (Granada).</p>
-          <p class="carta-quick"><a href="tel:958442847" class="carta-quick-call" data-source="carta-cabecera">Pedir · 958 44 28 47</a><a href="/a-domicilio/#zonas">Zonas y condiciones de reparto</a></p>
+          <p class="carta-quick">${ordering && ordering.enabled ? '<a href="/pedir/" data-source="carta-cabecera">Pedir online</a>' : ''}<a href="tel:958442847" class="carta-quick-call" data-source="carta-cabecera">${ordering && ordering.enabled ? 'Llamar' : 'Pedir'} · 958 44 28 47</a><a href="/a-domicilio/#zonas">Zonas y condiciones de reparto</a></p>
         </header>
 
 ${cartaNav(groups)}${allergenBox(items)}${sections}
@@ -660,7 +700,7 @@ ${cartaNav(groups)}${allergenBox(items)}${sections}
 ${dishCarousel(carouselItems(items, site), tiers)}
         <div class="airmail-rule" aria-hidden="true"></div>
         <p class="actions-row">
-          <a href="tel:958442847" class="btn btn-primary" data-source="carta">Pedir por teléfono · 958 44 28 47</a>${
+          ${orderButton(ordering, { source: 'carta', phoneText: 'Pedir por teléfono · 958 44 28 47' })}${
             pdf
               ? `\n          <a href="${esc(
                   pdf
@@ -703,10 +743,17 @@ function photoTag(photo) {
 
 // sharedPrice: el grupo ya enseña sus tamaños y precios bajo el título, así que
 // la fila no los repite.
-function renderItem(item, tiers, photo, sharedPrice) {
+function renderItem(item, tiers, photo, sharedPrice, order) {
   const text = renderItemText(item, sharedPrice ? '' : priceText(item, tiers));
   const attrs = `class="carta-item" data-alerg="${esc(allergenData(item))}"`;
-  if (!photo) return `            <li ${attrs}>${text}\n            </li>`;
+  if (!photo && !order) return `            <li ${attrs}>${text}\n            </li>`;
+  if (order) {
+    return `            <li ${attrs}>
+              <div class="carta-item-text">${text}
+              </div>
+              <div class="carta-item-side">${photo ? photoTag(photo) : ''}${order}</div>
+            </li>`;
+  }
   return `            <li ${attrs}>
               <div class="carta-item-text">${text}
               </div>
@@ -848,7 +895,7 @@ export function renderContacto({ domain, site, ordering, business }) {
         </dl>
 
         <p class="actions-row">
-          <a href="tel:958442847" class="btn btn-primary" data-source="contacto">Llamar · 958 44 28 47</a>
+          ${orderButton(ordering, { source: 'contacto', phoneText: 'Llamar · 958 44 28 47' })}
           <a href="/carta/" class="btn btn-outline">Ver la carta</a>
         </p>
         <div class="airmail-rule" aria-hidden="true"></div>
@@ -997,11 +1044,11 @@ export function renderADomicilio({ domain, site, ordering, business }) {
     },
     {
       q: '¿Puedo pasar a recogerla?',
-      a: `Sí. Pide por teléfono y recógela en ${address}, ${city}. No tenemos sala: solo reparto y recogida.`,
+      a: `Sí. Pide ${ordering && ordering.enabled ? 'por la web o por teléfono' : 'por teléfono'} y recógela en ${address}, ${city}. No tenemos sala: solo reparto y recogida.`,
     },
     {
       q: '¿Cómo hago el pedido?',
-      a: 'Llamando al 958 44 28 47 en horario de apertura. El pedido nos llega directo, sin plataformas de por medio.',
+      a: `${ordering && ordering.enabled ? 'En esta web o llamando' : 'Llamando'} al 958 44 28 47 en horario de apertura. El pedido nos llega directo, sin plataformas de por medio.`,
     },
   ];
 
@@ -1038,7 +1085,7 @@ export function renderADomicilio({ domain, site, ordering, business }) {
               <li>${esc(address)}, ${esc(city)}</li>
             </ul>
             <p class="mode-actions">
-              <a href="tel:958442847" class="btn btn-primary" data-source="reparto-recogida">Pedir para recoger</a>
+              ${orderButton(ordering, { source: 'reparto-recogida', phoneText: 'Pedir para recoger', text: 'Pedir para recoger', mode: 'recoger', call: false })}
               <a href="${esc(business.mapsUrl)}" class="btn btn-outline" target="_blank" rel="noopener">Cómo llegar</a>
             </p>
           </article>
@@ -1048,7 +1095,7 @@ export function renderADomicilio({ domain, site, ordering, business }) {
             <p class="mode-lead">Pedido mínimo y envío según la localidad:</p>
 ${zoneTable(zoneTermsOf(delivery))}
             <p class="mode-actions">
-              <a href="tel:958442847" class="btn btn-primary" data-source="reparto-domicilio">Pedir a domicilio</a>
+              ${orderButton(ordering, { source: 'reparto-domicilio', phoneText: 'Pedir a domicilio', text: 'Pedir a domicilio', mode: 'domicilio', call: false })}
             </p>
           </article>
         </div>
@@ -1086,9 +1133,9 @@ ${hours.map((h) => `          <li>${esc(h)}</li>`).join('\n')}
         <h1 class="page-title" id="page-title">Pizza y comida a domicilio en Santa Fe y pueblos cercanos</h1>
         <p class="page-lead">Pizzas artesanas, tacos franceses, camperos y pastas recién hechos, llevados a tu puerta${
           zones.length ? ` en ${esc(zoneText)}` : ''
-        }. Pide por teléfono: sin plataformas ni comisiones.</p>
+        }. Pide ${ordering && ordering.enabled ? 'aquí o por teléfono' : 'por teléfono'}: sin plataformas ni comisiones.</p>
         <div class="hero-actions">
-          <a href="tel:958442847" class="btn btn-primary" data-source="reparto-hero">Llamar · 958 44 28 47</a>
+          ${orderButton(ordering, { source: 'reparto-hero', phoneText: 'Llamar · 958 44 28 47' })}
           <a href="/carta/" class="btn btn-outline">Ver la carta</a>
         </div>
       </div>
@@ -1107,8 +1154,8 @@ ${zonesSection}
           </li>
           <li class="step">
             <span class="step-num" aria-hidden="true">2</span>
-            <h3 class="step-title">Llama al 958 44 28 47</h3>
-            <p>Dinos qué quieres y tu dirección. Te confirmamos el total al momento.</p>
+            <h3 class="step-title">${ordering && ordering.enabled ? 'Pide aquí o llama al 958 44 28 47' : 'Llama al 958 44 28 47'}</h3>
+            <p>Dinos qué quieres y tu dirección. ${ordering && ordering.enabled ? 'Ves el total antes de pedir y pagas al recibirlo.' : 'Te confirmamos el total al momento.'}</p>
           </li>
           <li class="step">
             <span class="step-num" aria-hidden="true">3</span>
@@ -1127,7 +1174,7 @@ ${hoursSection}
 ${faqItems}
         </div>
         <p class="actions-row">
-          <a href="tel:958442847" class="btn btn-primary" data-source="reparto-faq">Pedir ahora · 958 44 28 47</a>
+          ${orderButton(ordering, { source: 'reparto-faq', phoneText: 'Pedir ahora · 958 44 28 47' })}
         </p>
       </div>
     </section>`;

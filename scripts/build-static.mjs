@@ -13,6 +13,7 @@
  *
  * Usage: pnpm build:static   →   dist/
  */
+import './lib/build-env.mjs'; // the first one, see there
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -37,10 +38,6 @@ import {
 import { applyLayout, hasLayout, LAYOUT_PAGES } from './lib/layout.mjs';
 import { HTML_PAGES, MANIFEST } from './sync-theme.mjs';
 import { applySecurityMeta } from './lib/security-meta.mjs';
-
-// Must be set before src/config is required: the flag is read at load time,
-// and an ordering-enabled .env must never leak into a backendless build.
-process.env.ORDERING_ENABLED = process.env.ORDERS_API ? 'true' : 'false';
 
 const require = createRequire(import.meta.url);
 const {
@@ -173,7 +170,7 @@ async function rewriteHtml() {
     site: await readSnapshot('site'),
     ordering,
   });
-  html = applyOffers(html, offers);
+  html = applyOffers(html, offers, ordering);
   await fs.writeFile(index, html);
 
   const canonical = html.match(/<link rel="canonical" href="https:\/\/([^/"]+)\//);
@@ -352,7 +349,7 @@ async function writeContentPages() {
   }
   // Cuenta lo que acaba en la página, no lo que hay en menu.json: la carta
   // deja fuera las promos duplicadas de #offers cuando los pedidos están
-  // apagados, que es siempre en el build estático.
+  // apagados.
   const items = (pages.carta.match(/class="carta-item"/g) || []).length;
   return { pages: Object.keys(pages).length, items };
 }

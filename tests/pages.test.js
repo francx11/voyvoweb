@@ -388,3 +388,17 @@ test('descripción de la portada: precio y horario salen de los datos', async ()
   assert.ok(html.includes(`<meta name="description" content="${text}">`));
   assert.throws(() => applyHomeMeta('<head></head>', { menu }), /description/);
 });
+
+test('/carta/: «Pedir» en cada plato solo con los pedidos encendidos y si se puede pedir', async () => {
+  const { renderCarta } = await import('../scripts/lib/pages.mjs');
+  const menu = [
+    { id: 'uno', name: 'Uno', category: 'Tacos', active: true, price: 5 },
+    { id: 'sin-precio', name: 'Dos', category: 'Tacos', active: true },
+    { id: 'suelto', name: 'Tres', category: 'Tacos', active: true, price: 2, addOn: true },
+  ];
+  const page = (enabled) =>
+    renderCarta({ domain: 'x.test', menu, ordering: { enabled, tiers: {} }, site: {} });
+  assert.deepEqual(page(true).match(/plato=[\w-]+/g), ['plato=uno']);
+  assert.ok(page(true).includes('href="/pedir/"'));
+  assert.ok(!page(false).includes('carta-item-order'));
+});

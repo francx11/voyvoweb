@@ -352,3 +352,38 @@ test('sin pedidos online no queda rastro de /pedir/ en lo publicado', () => {
     assert.ok(html.includes('Llamar y pedir'), `${page || 'portada'}: sin la barra de llamar`);
   }
 });
+
+test('con ORDERS_API se puede pedir desde la portada y la carta; sin ella, nunca', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vv-pedidos-'));
+  const build = (env) => {
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-static.mjs')], {
+      cwd: ROOT,
+      env: { ...process.env, SITE_DOMAIN: DOMAIN, DIST_DIR: dir, ...env },
+      stdio: 'pipe',
+    });
+    const config = JSON.parse(
+      fs.readFileSync(path.join(dir, 'api', 'ordering', 'config.json'), 'utf-8')
+    );
+    const carta = fs.readFileSync(path.join(dir, 'carta', 'index.html'), 'utf-8');
+    const home = fs.readFileSync(path.join(dir, 'index.html'), 'utf-8');
+    const count = (html, text) => html.split(text).length - 1;
+    return {
+      enabled: config.enabled,
+      buttons: count(carta, '/pedir/?plato='),
+      favorites: count(home, 'fav-order"'),
+      offers: count(home, 'offer-order"'),
+    };
+  };
+  try {
+    const on = build({ ORDERS_API: 'https://pedidos.example' });
+    assert.ok(
+      on.enabled && on.buttons > 50 && on.favorites === 6 && on.offers > 3,
+      JSON.stringify(on)
+    );
+    // Ni aunque el .env de quien publica los tenga encendidos.
+    const off = build({ ORDERS_API: '', ORDERING_ENABLED: 'true' });
+    assert.deepStrictEqual(off, { enabled: false, buttons: 0, favorites: 0, offers: 0 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
