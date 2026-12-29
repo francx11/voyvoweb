@@ -19,6 +19,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   renderCarta,
+  applyCategories,
   renderContacto,
   renderADomicilio,
   render404,
@@ -176,6 +177,7 @@ async function rewriteHtml() {
     site: await readSnapshot('site'),
     ordering,
   });
+  html = applyCategories(html, { menu, ordering, site: await readSnapshot('site') });
   html = applyOffers(html, offers, ordering);
   await fs.writeFile(index, html);
 

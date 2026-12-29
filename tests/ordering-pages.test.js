@@ -46,6 +46,7 @@ test('with ordering on the menu is where people order', async () => {
     assert.ok(!html.includes('/pedir/'), url);
     assert.ok(!/pedidos:(si|no)|Llamar y pedir/.test(html), url);
   }
+  assert.ok((await page('/')).html.includes('class="cat-card" href="/carta/#cat-pizzas-clasicas"'));
   const { html } = await page('/carta/');
   assert.ok(html.includes('/js/pedir.js'));
   // Read by Google and seen before any script runs.
@@ -58,7 +59,8 @@ test('with ordering on the menu is where people order', async () => {
 test('switched off from the panel, the site goes back to the phone', async () => {
   setOrdering(false);
   const home = (await page('/')).html;
-  assert.ok(!home.includes('Pedir online'));
+  assert.ok(!home.includes('Pedir online') && !home.includes('cat-card'));
+  assert.ok(home.includes('id="fav-grid"'));
   assert.ok(home.includes('Llamar y pedir'));
   const { html } = await page('/carta/');
   assert.ok(html.includes('Pedir · 958 44 28 47'));

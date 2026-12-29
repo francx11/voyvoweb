@@ -194,7 +194,7 @@ function priceFrom(item, tiers) {
   return item.price != null ? euro(item.price) : '';
 }
 
-function favHtml(item, tiers, orderingOn) {
+function favHtml(item, tiers) {
   const price = priceFrom(item, tiers);
   const set = item.imageThumb
     ? ` srcset="${esc(item.imageThumb)} 240w, ${esc(item.image)} 960w" sizes="(max-width: 640px) 45vw, 340px"`
@@ -203,22 +203,62 @@ function favHtml(item, tiers, orderingOn) {
     ? `<span class="fav-tag">${esc(item.tag)}</span>`
     : '';
   return (
-    `<li><a class="fav" href="${orderingOn ? orderHref(item.id) : `/carta/#cat-${esc(slug(item.category || ''))}`}">` +
+    `<li><a class="fav" href="/carta/#cat-${esc(slug(item.category || ''))}">` +
     `<span class="fav-photo"><img src="${esc(item.image)}"${set} alt="${esc(item.imageAlt || '')}" width="960" height="960" loading="lazy" decoding="async">${tag}</span>` +
     `<span class="fav-name">${esc(item.name)}</span>` +
     (item.description ? `<span class="fav-desc">${esc(item.description)}</span>` : '') +
     (price ? `<span class="fav-price">${esc(price)}</span>` : '') +
-    (orderingOn ? '<span class="btn btn-primary fav-order">Pedir</span>' : '') +
     '</a></li>'
   );
 }
 
 export function applyFavorites(html, { menu, ordering, site }) {
   const tiers = (ordering && ordering.tiers) || {};
-  const items = favorites(menu, ordering, site).map((item) =>
-    favHtml(item, tiers, !!(ordering && ordering.enabled))
-  );
+  const items = favorites(menu, ordering, site).map((item) => favHtml(item, tiers));
   return fillById(html, 'fav-grid', items.join(''));
+}
+
+// Portada con pedidos por la web: una tarjeta por categoría que abre su parte de
+// la carta. Las que no tienen ninguna foto van debajo, como botones.
+export function applyCategories(html, { menu, ordering, site }) {
+  const tiers = (ordering && ordering.tiers) || {};
+  const groups = orderGroups(menu, ordering).map((group) => ({
+    ...group,
+    href: `/carta/#cat-${esc(slug(group.category))}`,
+    photo:
+      !NO_PHOTO_CATEGORIES.includes(group.category) &&
+      (group.items.find((i) => i.tag === 'Favorita' && menuPhoto(i, site)) ||
+        group.items.find((i) => menuPhoto(i, site))),
+  }));
+  const from = (items) => {
+    const prices = items.flatMap((i) => {
+      const sizes = (sizesOf(i, tiers) || []).filter((s) => !s.addOn);
+      return sizes.length ? sizes.map((s) => Number(s.price)) : [Number(i.price)];
+    });
+    return `desde ${euro(Math.min(...prices))}`;
+  };
+  const cards = groups
+    .filter((g) => g.photo)
+    .map(({ category, items, href, photo }) => {
+      const set = photo.imageThumb
+        ? ` srcset="${esc(photo.imageThumb)} 240w, ${esc(photo.image)} 960w" sizes="(max-width: 640px) 45vw, 340px"`
+        : '';
+      return (
+        `<li><a class="cat-card" href="${href}">` +
+        `<img src="${esc(photo.image)}"${set} alt="" width="960" height="960" loading="lazy" decoding="async">` +
+        `<span class="cat-card-text"><b>${esc(category)}</b><span>${from(items)}</span></span></a></li>`
+      );
+    });
+  const rest = groups
+    // En Extras solo queda la salsa: se ofrece en la carta, no es por donde empezar.
+    .filter((g) => !g.photo && g.category !== 'Extras')
+    .map((g) => `<li><a href="${g.href}">${esc(g.category)}</a></li>`);
+  return fillById(
+    html,
+    'cat-cards',
+    (cards.length ? `<ul class="cat-grid">${cards.join('')}</ul>` : '') +
+      (rest.length ? `<ul class="cat-rest">${rest.join('')}</ul>` : '')
+  );
 }
 
 // Banda de ofertas: también va escrita desde el build, con el mismo marcado
@@ -621,6 +661,18 @@ function orderButton(ordering, { source, phoneText, text = 'Pedir online', mode,
   return call ? `${online}\n          ${phone('btn-outline', 'Llamar · 958 44 28 47')}` : online;
 }
 
+// Las secciones de la carta con pedidos: solo lo que se puede pedir (como
+// isOrderable en public/js/cart.js). Las ofertas van aparte.
+function orderGroups(menu, ordering) {
+  const tiers = (ordering && ordering.tiers) || {};
+  const items = cartaItems(menu, { enabled: true }).filter(
+    (item) =>
+      item.category !== PROMO_CATEGORY &&
+      ((sizesOf(item, tiers) || []).some((s) => !s.addOn) || item.price != null)
+  );
+  return groupByCategory(items);
+}
+
 export function renderCarta({ domain, menu, ordering, site, offers }) {
   const tiers = (ordering && ordering.tiers) || {};
   const orderingOn = !!(ordering && ordering.enabled);
@@ -677,7 +729,7 @@ ${group.items
   // Con pedidos por la web, la misma carta con el pedido al lado.
   const body = orderingOn
     ? orderMenuBody({
-        groups: groups.filter((g) => g.category !== PROMO_CATEGORY),
+        groups: orderGroups(menu, ordering),
         ordering,
         offers,
         site,

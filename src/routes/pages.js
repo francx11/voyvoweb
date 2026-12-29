@@ -14,10 +14,22 @@ const send = (res, html) =>
 
 // Written by hand in public/, with both versions inside (lib/ordering-blocks.js).
 router.get(/^\/(?:(privacidad|aviso-legal)\/)?(?:index\.html)?$/, (req, res, next) => {
-  fs.readFile(path.join(PUBLIC_DIR, req.params[0] || '', 'index.html'), 'utf-8', (err, html) => {
-    if (err) return next(); // express.static answers the 404
-    send(res, html);
-  });
+  fs.readFile(
+    path.join(PUBLIC_DIR, req.params[0] || '', 'index.html'),
+    'utf-8',
+    async (err, html) => {
+      if (err) return next(); // express.static answers the 404
+      if (req.params[0]) return send(res, html);
+      try {
+        const { applyCategories } = await import('../../scripts/lib/pages.mjs');
+        const menu = readJSON('menu.json', []);
+        const site = readJSON('config.json', {}).site || {};
+        send(res, applyCategories(html, { menu, ordering: publicOrdering(), site }));
+      } catch (e) {
+        next(e);
+      }
+    }
+  );
 });
 router.get('/pedido.html', (_req, res, next) => {
   fs.readFile(path.join(PUBLIC_DIR, 'pedido.html'), 'utf-8', (err, html) => {

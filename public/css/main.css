@@ -794,6 +794,25 @@ main > section:not(.hero):not(#story) {
 .size-price { font-family: var(--display); font-weight: 400; font-size: 1.3rem; color: var(--tomato); }
 
 /* ── Escaparate de la portada ── */
+/* Categorías de la portada con pedidos: la tarjeta entera es el enlace. */
+.cat-grid { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2rem; }
+.cat-card { display: flex; flex-direction: column; height: 100%; overflow: hidden; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--paper); color: var(--ink); text-decoration: none; }
+.cat-card img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: var(--paper-2); }
+.cat-card-text { flex: 1; display: grid; align-content: space-between; gap: 0.2rem; padding: 0.7rem 0.8rem 0.8rem; }
+.cat-card-text b { font: 700 1.25rem/1.1 var(--heading); letter-spacing: 0.03em; text-transform: uppercase; }
+.cat-card-text span { font-weight: 700; color: var(--tomato); }
+.cat-rest { list-style: none; display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.2rem; }
+.cat-rest a { display: flex; align-items: center; min-height: 44px; padding: 0 1.1rem; border: 2px solid var(--ink); border-radius: var(--radius-pill); color: var(--ink); font: 700 1rem var(--heading); letter-spacing: 0.04em; text-transform: uppercase; text-decoration: none; }
+@media (hover: hover) {
+  .cat-card:hover { box-shadow: var(--shadow-hard); }
+  .cat-rest a:hover { background: var(--ink); color: var(--paper); }
+}
+@media (max-width: 640px) {
+  .cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; }
+  .cat-card-text b { font-size: 1.1rem; }
+  .cat-grid li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .cat-grid li:last-child:nth-child(odd) img { aspect-ratio: 5 / 2; }
+}
 .fav-grid { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem 1.6rem; }
 .fav { display: flex; flex-direction: column; height: 100%; color: var(--ink); text-decoration: none; }
 .fav-photo { position: relative; display: block; margin-bottom: 0.8rem; }
@@ -810,7 +829,6 @@ main > section:not(.hero):not(#story) {
 }
 .fav-name { font-family: var(--display); font-size: 1.3rem; line-height: 1.15; }
 .fav-desc { margin-top: 0.25rem; font-size: 0.95rem; line-height: 1.4; color: var(--ink-soft); }
-.fav-order { margin-top: 0.7rem; }
 .offer-order { align-self: flex-start; margin-top: 0.9rem; }
 .fav-price { margin-top: auto; padding-top: 0.4rem; font-family: var(--display); font-size: 1.1rem; color: var(--tomato); }
 @media (hover: hover) {

@@ -67,15 +67,8 @@ ${cards
 `;
 }
 
-// Same rule as isOrderable in public/js/cart.js.
-const hasPrice = (item, tiers) =>
-  (sizesOf(item, tiers) || []).some((s) => !s.addOn) || item.price != null;
-
-export function orderMenuBody({ groups: all, ordering, offers, site }) {
+export function orderMenuBody({ groups, ordering, offers, site }) {
   const tiers = ordering.tiers || {};
-  const groups = all
-    .map((g) => ({ ...g, items: g.items.filter((item) => hasPrice(item, tiers)) }))
-    .filter((g) => g.items.length);
   const deals = offerList(ordering, offers);
   const links = [
     ...(deals ? [['cat-ofertas', 'Ofertas']] : []),

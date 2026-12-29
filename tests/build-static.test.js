@@ -355,6 +355,7 @@ test('sin pedidos online no queda rastro de /pedir/ en lo publicado', () => {
 
 test('con ORDERS_API se puede pedir desde la portada y la carta; sin ella, nunca', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vv-pedidos-'));
+  let broken = null;
   const build = (env) => {
     execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-static.mjs')], {
       cwd: ROOT,
@@ -367,25 +368,38 @@ test('con ORDERS_API se puede pedir desde la portada y la carta; sin ella, nunca
     const carta = fs.readFileSync(path.join(dir, 'carta', 'index.html'), 'utf-8');
     const home = fs.readFileSync(path.join(dir, 'index.html'), 'utf-8');
     const count = (html, text) => html.split(text).length - 1;
+    if (env.ORDERS_API) {
+      const links = [...home.matchAll(/href="\/carta\/#(cat-[\w-]+)"/g)].map((m) => m[1]);
+      broken = links.filter((id) => !carta.includes(`id="${id}"`));
+    }
     return {
       enabled: config.enabled,
       buttons: count(carta, 'class="od-dish"'),
-      favorites: count(home, 'fav-order"'),
+      categories: count(home, 'cat-card"'),
+      favorites: count(home, 'class="fav"'),
       offers: count(home, 'offer-order"'),
     };
   };
   try {
     const on = build({ ORDERS_API: 'https://pedidos.example' });
     assert.ok(
-      on.enabled && on.buttons > 50 && on.favorites === 6 && on.offers > 3,
+      on.enabled && on.buttons > 50 && on.categories > 5 && !on.favorites && on.offers > 3,
       JSON.stringify(on)
     );
+    // Cada tarjeta de la portada abre una sección que existe en la carta.
+    assert.deepEqual(broken, []);
     // Ni aunque el .env de quien publica los tenga encendidos.
     // Los enlaces de antes de juntar la carta y el pedido siguen abriendo su plato.
     const old = fs.readFileSync(path.join(dir, 'pedir', 'index.html'), 'utf-8');
     assert.ok(old.includes("location.replace('/carta/' + location.search"));
     const off = build({ ORDERS_API: '', ORDERING_ENABLED: 'true' });
-    assert.deepStrictEqual(off, { enabled: false, buttons: 0, favorites: 0, offers: 0 });
+    assert.deepStrictEqual(off, {
+      enabled: false,
+      buttons: 0,
+      categories: 0,
+      favorites: 6,
+      offers: 0,
+    });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

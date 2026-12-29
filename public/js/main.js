@@ -89,11 +89,10 @@
   }
 
   /* ── Escaparate: seis platos con foto ─────────────────
-     La portada no repite la carta: enseña unos pocos platos y manda a /carta/
-     o, con los pedidos online, a /carta/ con ese plato abierto. Misma regla y
-     mismo marcado que favorites()/favHtml() de scripts/lib/pages.mjs (allí sin
-     los botones de pedir: el build estático no admite pedidos); si tocas uno,
-     toca el otro. */
+     La portada no repite la carta: enseña unos pocos platos y manda a /carta/.
+     Misma regla y mismo marcado que favorites()/favHtml() de
+     scripts/lib/pages.mjs; si tocas uno, toca el otro. Con pedidos por la web
+     no sale: en su sitio van las categorías. */
   function canOrder() { return !!(orderingConfig && orderingConfig.enabled); }
   var photosMode = 'auto'; // site.menu.photos: auto, always o never
   var NO_PHOTO_CATEGORIES = ['Bebidas', 'Extras'];
@@ -134,15 +133,13 @@
     var set = p.imageThumb
       ? ' srcset="' + esc(p.imageThumb) + ' 240w, ' + esc(p.image) + ' 960w" sizes="(max-width: 640px) 45vw, 340px"'
       : '';
-    var href = canOrder() ? orderHref(p.id) : '/carta/#cat-' + slug(p.category || '');
-    return '<li><a class="fav" href="' + esc(href) + '">' +
+    return '<li><a class="fav" href="/carta/#cat-' + slug(p.category || '') + '">' +
       '<span class="fav-photo"><img src="' + esc(p.image) + '"' + set + ' alt="' + esc(p.imageAlt || '') +
         '" width="960" height="960" loading="lazy" decoding="async">' +
         (p.tag in FAV_RANK ? '<span class="fav-tag">' + esc(p.tag) + '</span>' : '') + '</span>' +
       '<span class="fav-name">' + esc(p.name) + '</span>' +
       (p.description ? '<span class="fav-desc">' + esc(p.description) + '</span>' : '') +
       (price ? '<span class="fav-price">' + esc(price) + '</span>' : '') +
-      (canOrder() ? '<span class="btn btn-primary fav-order">Pedir</span>' : '') +
     '</a></li>';
   }
 
@@ -155,6 +152,7 @@
     var pdf = SITE.menu && SITE.menu.pdf;
     var pdfBox = $('#menu-pdf');
     var favGrid = $('#fav-grid');
+    if (!favGrid) return; // con pedidos por la web van las categorías
     // PDF-only: the client uploaded their menu as a PDF; skip the products fetch
     if (mode === 'pdf' && pdf) {
       favGrid.hidden = true;

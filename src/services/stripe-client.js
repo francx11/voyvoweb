@@ -59,7 +59,7 @@ function createCheckoutSession(order) {
     line_items: lineItems,
     metadata: { orderId: order.id },
     success_url: `${PUBLIC_BASE_URL}/pedido.html?id=${order.id}&t=${order.publicToken}`,
-    cancel_url: `${PUBLIC_BASE_URL}/#menu`,
+    cancel_url: `${PUBLIC_BASE_URL}/carta/`,
     expires_at: Math.floor(Date.parse(order.createdAt) / 1000) + 31 * 60,
   };
   return stripe().checkout.sessions.create(session, { idempotencyKey: `session-${order.id}` });
