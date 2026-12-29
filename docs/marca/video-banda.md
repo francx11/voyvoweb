@@ -14,8 +14,9 @@ todas las pantallas.
   la izquierda, donde va el titular.
 - **Móvil y tablet (≤ 860 px):** fondo de todo el cartel, con un velo azul arriba para que se lea
   el titular y la parte de abajo limpia.
-- Sin autoplay en el HTML: `public/js/ui.js` lo reproduce solo mientras el hero está a la vista,
-  y nunca con «reducir movimiento».
+- Sin autoplay en el HTML: `public/js/ui.js` lo pide después de cargar la página (para no competir
+  con el póster) y lo reproduce solo mientras el hero está a la vista y la pestaña delante. Con
+  «reducir movimiento», ahorro de datos o una red 2G no se descarga y queda el póster.
 
 ## Primer fotograma (póster) y velocidad
 

@@ -606,6 +606,63 @@ test('stripe webhook: signed → confirms; bad signature → 400; replay → no-
   assert.equal(after.events.filter((e) => e.status === 'confirmed').length, 1);
 });
 
+// The customer pays and cancels before the webhook lands: Stripe refuses to
+// expire a paid session, and the money must go back.
+test('cancelling a just-paid order refunds it; unknown payment state blocks the cancel', async (t) => {
+  const stripeClient = require('../src/services/stripe-client');
+  const ordersFile = path.join(process.env.DATA_DIR, 'orders.json');
+  const seed = (id) => {
+    const db = JSON.parse(fs.readFileSync(ordersFile, 'utf-8'));
+    db.orders.push({
+      id,
+      code: 'VV-950',
+      publicToken: 'tok950',
+      createdAt: new Date().toISOString(),
+      status: 'pending_payment',
+      payment: { method: 'stripe', status: 'pending', stripeSessionId: 'cs_' + id },
+      customer: { name: 'Ana', phone: '600123456' },
+      fulfillment: { type: 'pickup', notes: '' },
+      items: [],
+      subtotal: 10,
+      deliveryFee: 0,
+      total: 10,
+      events: [],
+    });
+    fs.writeFileSync(ordersFile, JSON.stringify(db));
+  };
+  const cancel = (id) =>
+    api('POST', `/api/orders/${id}/cancel?t=tok950`, undefined, { auth: false });
+  const refunds = [];
+  t.mock.method(stripeClient, 'refundPayment', async (intent) => refunds.push(intent));
+  const expire = t.mock.method(stripeClient, 'expireCheckoutSession', async () => {
+    throw new Error('session is complete');
+  });
+  const retrieve = t.mock.method(stripeClient, 'retrieveSession', async () => ({
+    status: 'complete',
+    payment_status: 'paid',
+    payment_intent: 'pi_race',
+  }));
+
+  seed('race-paid');
+  const paid = await cancel('race-paid');
+  assert.equal(paid.status, 200);
+  assert.equal(paid.json.paymentStatus, 'refunded');
+  assert.deepEqual(refunds, ['pi_race']);
+
+  retrieve.mock.mockImplementation(async () => {
+    throw new Error('offline');
+  });
+  seed('race-unknown');
+  assert.equal((await cancel('race-unknown')).status, 502);
+  const stored = JSON.parse(fs.readFileSync(ordersFile, 'utf-8')).orders;
+  assert.equal(stored.find((o) => o.id === 'race-unknown').status, 'pending_payment');
+
+  expire.mock.mockImplementation(async () => ({}));
+  const unpaid = await cancel('race-unknown');
+  assert.equal(unpaid.status, 200);
+  assert.equal(refunds.length, 1, 'nothing was charged, nothing to refund');
+});
+
 test('webhook rejects a session whose amount does not match the order', async () => {
   const ordersFile = path.join(process.env.DATA_DIR, 'orders.json');
   const db = JSON.parse(fs.readFileSync(ordersFile, 'utf-8'));

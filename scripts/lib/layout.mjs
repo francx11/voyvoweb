@@ -50,7 +50,17 @@ export const NAV_ITEMS = [
 const ICON_PHONE =
   '<svg class="icon-phone" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.18 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.1 9.9a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
 
-export function siteHeader(path = '/') {
+// «Abierto hasta las 23:30» bajo el nombre. El horario va en el HTML y ui.js
+// calcula el texto con la hora de Madrid, así que una página estática no se
+// queda con un estado viejo. Sin horario o sin JavaScript no se ve nada.
+function openStatus(ordering) {
+  const { schedule, closedDates = [], holidayDates = [] } = ordering || {};
+  if (!schedule || !Object.values(schedule).some((w) => w && w.length)) return '';
+  const data = esc(JSON.stringify({ schedule, closedDates, holidayDates }));
+  return `<span class="open-status" data-open-status="${data}"></span>`;
+}
+
+export function siteHeader(path = '/', ordering) {
   const links = NAV_ITEMS.map((item) => {
     const current = item.href === path ? ' aria-current="page"' : '';
     return `          <li><a href="${item.href}"${current}>${esc(item.label)}</a></li>`;
@@ -60,7 +70,7 @@ export function siteHeader(path = '/') {
     <div class="header-inner">
       <a href="/" class="brand">
         <img src="/assets/logo-voyvolando.png" alt="" width="52" height="52" class="brand-logo">
-        <span class="brand-name">Voy Volando</span>
+        <span class="brand-text"><span class="brand-name">Voy Volando</span>${openStatus(ordering)}</span>
       </a>
       <nav id="site-nav" class="site-nav" aria-label="Principal">
         <ul>
@@ -91,7 +101,18 @@ export const hoursOf = (site) =>
 export const zonesOf = (ordering) =>
   (ordering && ordering.delivery && ordering.delivery.zones) || [];
 
-export function siteFooter({ site, ordering } = {}) {
+// Barra fija de móvil: el teléfono, al alcance del pulgar. ui.js la recoge
+// mientras otro botón de llamar está a la vista; sin JavaScript no sale.
+function callBar(path) {
+  const [href, label] = path === '/carta/' ? ['/#offers', 'Ofertas'] : ['/carta/', 'Carta'];
+  return `
+  <nav class="call-bar is-away" aria-label="Pedir">
+    <a href="${href}" class="btn btn-outline">${label}</a>
+    <a href="${TEL}" class="btn btn-primary js-order js-tel-link" data-source="barra-movil">${ICON_PHONE}Llamar y pedir</a>
+  </nav>`;
+}
+
+export function siteFooter({ site, ordering, path = '/' } = {}) {
   const hours = hoursOf(site);
   const zones = zonesOf(ordering);
   const address = (site && site.address) || 'C. Cristóbal Colón, 7';
@@ -119,7 +140,7 @@ ${zones.map((z) => `            <li>${esc(z)}</li>`).join('\n')}
     : '';
 
   return `  <div class="airmail-rule" aria-hidden="true"></div>
-  <footer class="site-footer section-navy">
+  <footer class="site-footer section-navy" id="contact">
     <div class="footer-inner">
       <div class="footer-grid">
         <div class="footer-col footer-about">
@@ -158,7 +179,7 @@ ${zones.map((z) => `            <li>${esc(z)}</li>`).join('\n')}
       </div>
       <p class="footer-wordmark" aria-hidden="true">Voy Volando</p>
       <div class="footer-bottom">
-        <p>© 2026 Pizzería Voy Volando</p>
+        <p>© ${new Date().getFullYear()} Pizzería Voy Volando</p>
         <ul class="footer-legal">
           <li><a href="/aviso-legal/">Aviso legal</a></li>
           <li><a href="/privacidad/">Privacidad</a></li>
@@ -166,7 +187,7 @@ ${zones.map((z) => `            <li>${esc(z)}</li>`).join('\n')}
         </ul>
       </div>
     </div>
-  </footer>`;
+  </footer>${callBar(path)}`;
 }
 
 // Bloques marcados en los HTML de public/. Todo lo que hay entre los dos
@@ -176,8 +197,8 @@ const BLOCK = (name) => new RegExp(`<!-- layout:${name} -->[\\s\\S]*?<!-- /layou
 export function applyLayout(html, { path = '/', site, ordering } = {}) {
   let out = html;
   for (const [name, render] of [
-    ['header', () => siteHeader(path)],
-    ['footer', () => siteFooter({ site, ordering })],
+    ['header', () => siteHeader(path, ordering)],
+    ['footer', () => siteFooter({ site, ordering, path })],
   ]) {
     const re = BLOCK(name);
     if (!re.test(out)) throw new Error(`falta el bloque <!-- layout:${name} -->`);

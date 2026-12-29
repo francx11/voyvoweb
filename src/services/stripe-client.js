@@ -46,7 +46,7 @@ function createCheckoutSession(order) {
     line_items: lineItems,
     metadata: { orderId: order.id },
     success_url: `${PUBLIC_BASE_URL}/pedido.html?id=${order.id}&t=${order.publicToken}`,
-    cancel_url: `${PUBLIC_BASE_URL}/#carta`,
+    cancel_url: `${PUBLIC_BASE_URL}/#menu`,
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
   });
 }

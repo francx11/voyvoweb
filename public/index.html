@@ -165,7 +165,7 @@
     <div class="header-inner">
       <a href="/" class="brand">
         <img src="/assets/logo-voyvolando.png" alt="" width="52" height="52" class="brand-logo">
-        <span class="brand-name">Voy Volando</span>
+        <span class="brand-text"><span class="brand-name">Voy Volando</span><span class="open-status" data-open-status="{&quot;schedule&quot;:{&quot;mon&quot;:[[&quot;19:30&quot;,&quot;23:30&quot;]],&quot;tue&quot;:[[&quot;19:30&quot;,&quot;23:30&quot;]],&quot;wed&quot;:[[&quot;19:30&quot;,&quot;23:30&quot;]],&quot;thu&quot;:[[&quot;19:30&quot;,&quot;23:30&quot;]],&quot;fri&quot;:[[&quot;13:30&quot;,&quot;15:30&quot;],[&quot;19:30&quot;,&quot;23:30&quot;]],&quot;sat&quot;:[[&quot;13:30&quot;,&quot;15:30&quot;],[&quot;19:30&quot;,&quot;23:30&quot;]],&quot;sun&quot;:[[&quot;13:30&quot;,&quot;15:30&quot;],[&quot;19:30&quot;,&quot;23:30&quot;]]},&quot;closedDates&quot;:[],&quot;holidayDates&quot;:[]}"></span></span>
       </a>
       <nav id="site-nav" class="site-nav" aria-label="Principal">
         <ul>
@@ -206,17 +206,38 @@
       </video>
       <div class="hero-inner">
         <div class="hero-text">
-          <span class="hero-kicker" id="hero-eyebrow">Santa Fe, Granada · Desde siempre</span>
+          <span class="hero-kicker" id="hero-eyebrow">Santa Fe, Granada · Más de 30 años</span>
           <h1 id="hero-title">Pizza artesanal en Santa Fe <em>a domicilio.</em></h1>
-          <!-- Texto sin "en el local": el negocio es solo domicilio y recogida. -->
-          <p class="hero-sub" id="hero-sub">Ingredientes frescos y receta de siempre. Reparto en Santa Fe y alrededores, o pasa a recogerla por el local.</p>
+          <p class="hero-sub" id="hero-sub">Masa fermentada e ingredientes frescos, recién salida del horno.</p>
           <div class="hero-actions">
             <a href="tel:958442847" data-source="portada-hero" class="btn btn-primary js-order js-tel-link">Llamar · <span class="js-phone">958 44 28 47</span></a>
             <a href="/carta/" class="btn btn-outline">Ver la carta</a>
           </div>
-          <!-- La mejor oferta, a la vista sin bajar: la rellena main.js con la
-               primera de data/offers.json y queda oculta si no hay ofertas. -->
-          <a href="#offers" class="hero-deal" id="hero-deal" hidden><span class="hero-deal-tag">Oferta</span><span class="hero-deal-text" id="hero-deal-text"></span><span class="hero-deal-more" aria-hidden="true">Ver todas →</span></a>
+          <!-- A domicilio o a recoger: las condiciones no son las mismas (envío y
+               mínimo en una; las ofertas, solo en la otra), así que se elige aquí.
+               Son radios: funciona sin JavaScript. El build escribe los datos de
+               ordering.json y offers.json (applyHeroMode en scripts/lib/pages.mjs). -->
+          <fieldset class="hero-mode">
+            <legend class="visually-hidden">¿A domicilio o para recoger?</legend>
+            <input class="visually-hidden" type="radio" name="modo" id="modo-domicilio" checked>
+            <input class="visually-hidden" type="radio" name="modo" id="modo-recoger">
+            <div class="hero-mode-tabs">
+              <label for="modo-domicilio">A domicilio</label>
+              <label for="modo-recoger">Para recoger</label>
+            </div>
+            <div class="hero-mode-panels">
+              <div class="hero-mode-panel hero-mode-panel--home">
+                <strong id="hero-home-title">Te la llevamos a casa</strong>
+                <span id="hero-home-text">Pregunta por tu zona al llamar.</span>
+                <a href="/a-domicilio/#zonas">Zonas de reparto</a>
+              </div>
+              <div class="hero-mode-panel hero-mode-panel--pickup">
+                <strong id="hero-pickup-title">Sin gastos de envío</strong>
+                <span id="hero-pickup-text">Pide por teléfono y pasa a por ella.</span>
+                <a href="#offers">Ver ofertas</a>
+              </div>
+            </div>
+          </fieldset>
         </div>
         <!-- Hueco a la derecha (escritorio) o abajo (móvil) donde el vídeo se
              ve limpio, sin texto encima. -->
@@ -269,18 +290,26 @@
       <div class="container">
         <div class="menu-frame reveal">
           <header class="menu-header">
-            <h2 class="section-title" id="menu-title">La carta</h2>
-            <p class="section-intro">Clásicas y gourmet. Todas con ingredientes frescos y elaboradas al momento.</p>
+            <h2 class="section-title" id="menu-title">Para ir abriendo boca</h2>
+            <p class="section-intro">Favoritas y novedades. La carta entera, con todos los tamaños y alérgenos, está en su página.</p>
           </header>
 
-          <div id="menu-products">
+          <!-- Escaparate: seis platos con foto. La carta completa vive en /carta/;
+               repetirla aquí eran 12 000 px de scroll en móvil. Lo escribe el build
+               (applyFavorites) y main.js lo pinta igual en el servidor Node. -->
+          <ul class="fav-grid" id="fav-grid"></ul>
+
+          <!-- Carta completa con botones «Pedir»: solo con los pedidos online
+               encendidos (main.js la muestra y esconde el escaparate). -->
+          <div id="menu-products" hidden>
             <!-- Atajos a cada categoría: los rellena renderJumpNav() con los
                  grupos ya filtrados, y quedan ocultos si hay menos de tres. -->
             <nav class="menu-jump" id="menu-jump" aria-label="Categorías de la carta" hidden></nav>
-            <div class="allergen-filters" id="allergen-filters" hidden>
-              <span class="allergen-filters-label">Filtra por alérgenos</span>
+            <details class="allergen-box" id="allergen-filters" hidden>
+              <summary>Filtrar por alérgenos</summary>
               <!-- chips generated by JS only when allergen data exists -->
-            </div>
+              <div class="allergen-chips" id="allergen-chips"></div>
+            </details>
             <div class="menu-cards" id="menu-cards">
               <p class="menu-empty">Cargando la carta…</p>
             </div>
@@ -290,40 +319,10 @@
             <section class="dish-carousel" id="dish-carousel" aria-labelledby="dish-carousel-title" hidden></section>
           </div>
 
-          <div class="menu-pdf" id="menu-pdf" hidden>
-            <p>Consulta nuestra carta completa en PDF, siempre actualizada. Se abre como PDF.</p>
-            <a class="btn btn-primary" id="menu-pdf-link" href="#" target="_blank" rel="noopener">Ver la carta (PDF)</a>
-          </div>
-
           <p class="actions-row">
-            <a href="tel:958442847" data-source="portada-carta" class="btn btn-primary js-order js-tel-link">Pedir por teléfono</a>
-            <a href="/carta/" class="btn btn-outline">Ver la carta completa con precios</a>
+            <a href="/carta/" class="btn btn-primary">Ver la carta entera</a>
           </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- SERVICES -->
-    <section class="section section-navy services" id="services" aria-labelledby="services-title">
-      <div class="container services-frame">
-        <span class="eyebrow">Cómo pedir</span>
-        <h2 class="section-title" id="services-title">Como quieras, donde quieras</h2>
-        <div class="services-grid">
-          <article class="service reveal">
-            <span class="service-num" aria-hidden="true">1</span>
-            <h3>A domicilio</h3>
-            <p>Te la llevamos a casa. Llama al <a href="tel:958442847" data-source="portada-servicios" class="js-tel-link"><span class="js-phone">958 44 28 47</span></a> y te la enviamos lo antes posible. <span class="js-delivery-terms" hidden></span></p>
-          </article>
-          <article class="service reveal">
-            <span class="service-num" aria-hidden="true">2</span>
-            <h3>Para llevar</h3>
-            <p>Pide por teléfono y recoge en unos minutos, sin esperas. Tu pizza lista cuando llegues.</p>
-          </article>
-          <article class="service reveal">
-            <span class="service-num" aria-hidden="true">3</span>
-            <h3>Directo por teléfono</h3>
-            <p>Pides directamente a la pizzería: el precio es el de la carta, sin comisiones de por medio, y el pedido lo prepara quien lo coge.</p>
-          </article>
+          <p class="menu-pdf" id="menu-pdf" hidden><a id="menu-pdf-link" href="/carta/" target="_blank" rel="noopener">Descargar la carta en PDF</a></p>
         </div>
       </div>
     </section>
@@ -369,17 +368,20 @@
           </div>
         </div>
         <ol class="sc-steps" id="sc-steps"></ol>
-        <ul class="sc-notes" id="sc-notes"></ul>
+        <details class="sc-terms">
+          <summary>Condiciones de la tarjeta</summary>
+          <ul class="sc-notes" id="sc-notes"></ul>
+        </details>
         <p class="sc-privacy" id="sc-privacy" hidden></p>
       </div>
     </section>
 
     <!-- STORY -->
-    <section class="section section-alt story" id="story" aria-labelledby="story-title">
+    <section class="section section-navy story" id="story" aria-labelledby="story-title">
       <div class="container story-grid">
         <div class="story-text reveal">
           <span class="eyebrow">Nuestra historia</span>
-          <h2 class="section-title" id="story-title">Pasión por la pizza auténtica</h2>
+          <h2 class="section-title" id="story-title">Más de 30 años haciendo pizza</h2>
           <p id="story-p1">En Voy Volando llevamos décadas perfeccionando cada pizza. Recetas transmitidas de generación en generación, con ingredientes frescos seleccionados a diario.</p>
           <p id="story-p2">Nuestro secreto está en la masa: fermentada el tiempo justo para conseguir esa textura crujiente por fuera y esponjosa por dentro.</p>
           <address class="story-address">
@@ -456,66 +458,11 @@
       </div>
     </section>
 
-    <!-- CONTACT -->
-    <section class="section section-alt contact" id="contact" aria-labelledby="contact-title">
-      <div class="container contact-grid">
-        <div class="contact-info section-navy reveal">
-          <span class="eyebrow">Encuéntranos</span>
-          <h2 class="section-title" id="contact-title">Ven a vernos o llámanos</h2>
-          <dl>
-            <div class="info-item">
-              <dt>Dirección</dt>
-              <dd><span class="js-address">C. Cristóbal Colón, 7</span><br><span class="js-city">18320 Santa Fe, Granada</span></dd>
-            </div>
-            <div class="info-item">
-              <dt>Teléfono</dt>
-              <dd><a href="tel:958442847" data-source="portada-contacto" class="js-tel-link"><span class="js-phone">958 44 28 47</span></a></dd>
-            </div>
-            <div class="info-item">
-              <dt>Email</dt>
-              <dd><a href="mailto:info@voyvolandosantafe.com" class="js-email-link"><span class="js-email">info@voyvolandosantafe.com</span></a></dd>
-            </div>
-            <div class="info-item" id="hours-item" hidden>
-              <dt>Horario</dt>
-              <dd id="hours-value"></dd>
-            </div>
-          </dl>
-        </div>
-        <form class="contact-form reveal" id="contact-form">
-          <div class="form-row">
-            <div class="field">
-              <label for="f-name">Nombre</label>
-              <input type="text" id="f-name" name="name" autocomplete="name" required>
-            </div>
-            <div class="field">
-              <label for="f-phone">Teléfono (opcional)</label>
-              <input type="tel" id="f-phone" name="phone" autocomplete="tel">
-            </div>
-          </div>
-          <div class="field">
-            <label for="f-reason">¿Qué necesitas?</label>
-            <select id="f-reason" name="reason">
-              <option value="">Selecciona una opción</option>
-              <option>Hacer un pedido</option>
-              <option>Consulta general</option>
-              <option>Evento o grupo</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="f-message">Mensaje</label>
-            <textarea id="f-message" name="message" required></textarea>
-          </div>
-          <button type="submit" class="btn btn-primary">Enviar mensaje</button>
-          <p class="form-note">El mensaje se abre en tu gestor de correo: nos llega directo, sin intermediarios.</p>
-        </form>
-      </div>
-    </section>
-
   </main>
 
 <!-- layout:footer -->
   <div class="airmail-rule" aria-hidden="true"></div>
-  <footer class="site-footer section-navy">
+  <footer class="site-footer section-navy" id="contact">
     <div class="footer-inner">
       <div class="footer-grid">
         <div class="footer-col footer-about">
@@ -583,6 +530,10 @@
       </div>
     </div>
   </footer>
+  <nav class="call-bar is-away" aria-label="Pedir">
+    <a href="/carta/" class="btn btn-outline">Carta</a>
+    <a href="tel:958442847" class="btn btn-primary js-order js-tel-link" data-source="barra-movil"><svg class="icon-phone" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.18 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.1 9.9a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>Llamar y pedir</a>
+  </nav>
   <!-- /layout:footer -->
 
   <script src="/js/ui.js" defer></script>

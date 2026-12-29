@@ -53,22 +53,78 @@ export function applyGallery(html, site) {
   return html.replace(GALLERY, '');
 }
 
-// Píldora de oferta del hero: en el build va ya escrita con la primera oferta
-// de offers.json. Si la rellenara solo main.js, aparecería tarde y empujaría
-// el hero hacia abajo (CLS 0,28 medido en móvil). Sin ofertas activas, se
-// queda oculta como venía.
-const HERO_DEAL =
-  /<a href="#offers" class="hero-deal" id="hero-deal" hidden>(<span class="hero-deal-tag">[^<]*<\/span>)<span class="hero-deal-text" id="hero-deal-text"><\/span>/;
+// Rellena un elemento vacío o con texto de reserva de la portada, por su id.
+function fillById(html, id, value) {
+  const re = new RegExp(`(<(\\w+)[^>]*\\bid="${id}"[^>]*>)[^<]*(</\\2>)`);
+  if (!re.test(html)) throw new Error(`index.html: #${id} no encontrado`);
+  return html.replace(re, (_, open, _tag, close) => open + value + close);
+}
 
-export function applyHeroDeal(html, offers) {
-  if (!HERO_DEAL.test(html)) throw new Error('index.html: píldora #hero-deal no encontrada');
+// Selector «A domicilio / Para recoger» del hero: va ya escrito desde el build.
+// Si lo rellenara solo main.js, llegaría tarde y empujaría el hero (la píldora
+// de oferta que había antes medía CLS 0,28 en móvil). Mismas reglas que
+// heroMode() de public/js/main.js; si tocas una, toca la otra.
+export function applyHeroMode(html, { offers, ordering } = {}) {
+  let out = html;
+  const delivery = (ordering && ordering.delivery) || {};
+  if (delivery.fee != null) {
+    out = fillById(out, 'hero-home-title', esc(`Envío ${euro(delivery.fee)}`));
+  }
+  if (delivery.minimum) {
+    const note = delivery.minimumNote ? ` ${delivery.minimumNote}` : '';
+    out = fillById(out, 'hero-home-text', esc(`Pedido mínimo ${euro(delivery.minimum)}${note}.`));
+  }
   const first = offers && offers.active && Array.isArray(offers.items) && offers.items[0];
-  if (!first || !first.title) return html;
-  return html.replace(
-    HERO_DEAL,
-    (_, tag) =>
-      `<a href="#offers" class="hero-deal" id="hero-deal">${tag}<span class="hero-deal-text" id="hero-deal-text">${esc(first.title)}</span>`
+  if (first && first.title) {
+    out = fillById(out, 'hero-pickup-title', esc(first.title));
+    if (first.description) out = fillById(out, 'hero-pickup-text', esc(first.description));
+  }
+  return out;
+}
+
+// Escaparate de la portada: hasta seis platos con foto. Primero los que el
+// panel etiqueta «Favorita», luego los «Nueva» y, si faltan, el resto en el
+// orden de la carta. Misma regla y mismo marcado que favorites()/favHtml() de
+// public/js/main.js.
+const FAV_COUNT = 6;
+export function favorites(menu, ordering, site) {
+  const withPhoto = cartaItems(menu, ordering).filter(
+    (item) => menuPhoto(item, site) && !NO_PHOTO_CATEGORIES.includes(item.category || '')
   );
+  const rank = (item) => ({ Favorita: 0, Nueva: 1 })[item.tag] ?? 2;
+  return withPhoto.sort((a, b) => rank(a) - rank(b)).slice(0, FAV_COUNT);
+}
+
+function priceFrom(item, tiers) {
+  const sizes = sizesOf(item, tiers);
+  if (sizes && sizes.length) {
+    return `desde ${euro(Math.min(...sizes.map((s) => Number(s.price))))}`;
+  }
+  return item.price != null ? euro(item.price) : '';
+}
+
+function favHtml(item, tiers) {
+  const price = priceFrom(item, tiers);
+  const set = item.imageThumb
+    ? ` srcset="${esc(item.imageThumb)} 240w, ${esc(item.image)} 960w" sizes="(max-width: 640px) 45vw, 340px"`
+    : '';
+  const tag = ['Favorita', 'Nueva'].includes(item.tag)
+    ? `<span class="fav-tag">${esc(item.tag)}</span>`
+    : '';
+  return (
+    `<li><a class="fav" href="/carta/#cat-${esc(slug(item.category || ''))}">` +
+    `<span class="fav-photo"><img src="${esc(item.image)}"${set} alt="${esc(item.imageAlt || '')}" width="960" height="960" loading="lazy" decoding="async">${tag}</span>` +
+    `<span class="fav-name">${esc(item.name)}</span>` +
+    (item.description ? `<span class="fav-desc">${esc(item.description)}</span>` : '') +
+    (price ? `<span class="fav-price">${esc(price)}</span>` : '') +
+    '</a></li>'
+  );
+}
+
+export function applyFavorites(html, { menu, ordering, site }) {
+  const tiers = (ordering && ordering.tiers) || {};
+  const items = favorites(menu, ordering, site).map((item) => favHtml(item, tiers));
+  return fillById(html, 'fav-grid', items.join(''));
 }
 
 // Banda de ofertas: también va escrita desde el build, con el mismo marcado
@@ -156,12 +212,25 @@ function tierLine(items, tiers) {
   );
   const tier = same && tiers[first.tierId];
   if (!tier || !tier.sizes || !tier.sizes.length) return '';
-  return tier.sizes
-    .map((s) => {
-      const [size, ...rest] = String(s.label || '').split(' · ');
-      return `<strong>${esc(size)}</strong>${rest.length ? ` ${esc(rest.join(' · '))}` : ''} ${esc(euro(s.price))}`;
-    })
-    .join(' · ');
+  return tier.sizes.map(tierHtml).join('');
+}
+
+// Una medida de la tarifa: «Pequeña 30 cm · 1 persona» se reparte en nombre,
+// diámetro y personas, y el círculo se dibuja a escala (--cm) para comparar.
+// Mismo marcado que tierHtml() de public/js/main.js.
+function tierHtml(size) {
+  const [label, ...people] = String(size.label || '').split(' · ');
+  const cm = (label.match(/(\d+(?:[.,]\d+)?)\s*cm\b/i) || [])[1];
+  const name = shortSizeLabel(label);
+  return (
+    '<li class="size">' +
+    (cm
+      ? `<span class="size-disc" style="--cm: ${esc(cm.replace(',', '.'))}">${esc(cm)} cm</span>`
+      : '') +
+    `<span class="size-name">${esc(name)}</span>` +
+    (people.length ? `<span class="size-people">${esc(people.join(' · '))}</span>` : '') +
+    `<strong class="size-price">${esc(euro(size.price))}</strong></li>`
+  );
 }
 
 function offersOf(item, tiers) {
@@ -275,13 +344,13 @@ ${preloadFonts
 
   <a class="skip-link" href="#content">Saltar al contenido</a>
 
-${siteHeader(path)}
+${siteHeader(path, ordering)}
 
   <main id="content">
 ${body}
   </main>
 
-${siteFooter({ site, ordering })}
+${siteFooter({ site, ordering, path })}
 
   <script src="/js/ui.js" defer></script>
 
@@ -356,7 +425,7 @@ export function carouselItems(items, site) {
 // se viene a elegir y ver precios, y arriba empujaba la primera pizza a más de
 // una pantalla en móvil. Ninguna de las pizzerías de referencia mirada (Domino's,
 // Papa John's, Grosso) pone una galería entre el título y la carta.
-function dishCarousel(slides) {
+function dishCarousel(slides, tiers = {}) {
   if (!slides.length) return '';
   return `        <section class="dish-carousel" aria-labelledby="dish-carousel-title">
           <div class="dish-carousel-head">
@@ -384,7 +453,7 @@ ${slides
                 <figcaption><span class="dish-carousel-name">${esc(
                   item.name
                 )}</span><span class="dish-carousel-cat">${esc(
-                  item.category || ''
+                  [item.category, priceFrom(item, tiers)].filter(Boolean).join(' · ')
                 )}</span></figcaption>
               </figure>
             </li>`;
@@ -418,6 +487,33 @@ ${groups
 `;
 }
 
+// Filtro de alérgenos de /carta/, plegado para no empujar la primera pizza.
+// Sale oculto y ui.js lo activa: sin JavaScript no filtraría nada. Un plato se
+// esconde tanto si lleva el alérgeno como si puede tener trazas.
+const allergensAndTraces = (item) => [...(item.allergens || []), ...(item.traces || [])];
+// Sin nada declarado no es «sin alérgenos»: es que falta el dato. Van marcados
+// con «?» y cualquier filtro los esconde también.
+const allergenData = (item) => allergensAndTraces(item).join('|') || '?';
+function allergenBox(items) {
+  const all = [...new Set(items.flatMap(allergensAndTraces))];
+  if (!all.length) return '';
+  return `        <details class="allergen-box" data-allergen-filter hidden>
+          <summary>Filtrar por alérgenos</summary>
+          <div class="allergen-chips">
+${all
+  .map(
+    (a) =>
+      `            <button type="button" class="chip" aria-pressed="false" data-allergen="${esc(a)}">Sin ${esc(a)}</button>`
+  )
+  .join('\n')}
+          </div>
+          <p class="allergen-note">Quita los platos que lo llevan, los que pueden tener trazas y los que aún no tienen el dato. Todo sale de la misma cocina: si tienes alergia, dínoslo al llamar.</p>
+        </details>
+        <p class="allergen-status" data-allergen-status role="status"></p>
+
+`;
+}
+
 export function renderCarta({ domain, menu, ordering, site }) {
   const tiers = (ordering && ordering.tiers) || {};
   const items = cartaItems(menu, ordering);
@@ -435,11 +531,13 @@ export function renderCarta({ domain, menu, ordering, site }) {
             group.category
           )}</h2>${
             tierLine(group.items, tiers)
-              ? `\n          <p class="carta-tiers">${tierLine(group.items, tiers)}</p>`
+              ? `\n          <ul class="sizes">${tierLine(group.items, tiers)}</ul>`
               : ''
           }
           <ul class="carta-list">
-${group.items.map((item) => renderItem(item, tiers, rowPhoto(item))).join('\n')}
+${group.items
+  .map((item) => renderItem(item, tiers, rowPhoto(item), !!tierLine(group.items, tiers)))
+  .join('\n')}
           </ul>
         </section>`
     )
@@ -477,9 +575,9 @@ ${group.items.map((item) => renderItem(item, tiers, rowPhoto(item))).join('\n')}
           <p class="carta-quick"><a href="tel:958442847" class="carta-quick-call" data-source="carta-cabecera">Pedir · 958 44 28 47</a><a href="/a-domicilio/#zonas">Zonas y condiciones de reparto</a></p>
         </header>
 
-${cartaNav(groups)}${sections}
+${cartaNav(groups)}${allergenBox(items)}${sections}
 
-${dishCarousel(carouselItems(items, site))}
+${dishCarousel(carouselItems(items, site), tiers)}
         <div class="airmail-rule" aria-hidden="true"></div>
         <p class="actions-row">
           <a href="tel:958442847" class="btn btn-primary" data-source="carta">Pedir por teléfono · 958 44 28 47</a>${
@@ -523,14 +621,33 @@ function photoTag(photo) {
   )}" width="240" height="240" loading="lazy" decoding="async">`;
 }
 
-function renderItem(item, tiers, photo) {
-  const text = renderItemText(item, priceText(item, tiers));
-  if (!photo) return `            <li class="carta-item">${text}\n            </li>`;
-  return `            <li class="carta-item">
+// sharedPrice: el grupo ya enseña sus tamaños y precios bajo el título, así que
+// la fila no los repite.
+function renderItem(item, tiers, photo, sharedPrice) {
+  const text = renderItemText(item, sharedPrice ? '' : priceText(item, tiers));
+  const attrs = `class="carta-item" data-alerg="${esc(allergenData(item))}"`;
+  if (!photo) return `            <li ${attrs}>${text}\n            </li>`;
+  return `            <li ${attrs}>
               <div class="carta-item-text">${text}
               </div>
               ${photoTag(photo)}
             </li>`;
+}
+
+// Los alérgenos, siempre a la vista; las trazas (hasta ocho por plato, casi
+// iguales en todos) se abren tocando la misma línea.
+function allergenLine(item) {
+  const list = (names) => names.map(esc).join(', ');
+  const has = item.allergens && item.allergens.length;
+  const contains = has ? `<strong>Contiene</strong> ${list(item.allergens)}` : '';
+  if (item.traces && item.traces.length) {
+    return `\n              <details class="carta-item-alerg"><summary><span>${
+      contains ? `${contains} ` : ''
+    }<u>${contains ? '+ trazas' : 'Posibles trazas'}</u></span></summary><p>Puede contener trazas de: ${list(item.traces)}.</p></details>`;
+  }
+  if (contains) return `\n              <p class="carta-item-alerg">${contains}</p>`;
+  if (item.category === 'Bebidas') return '';
+  return '\n              <p class="carta-item-alerg">Alérgenos: pregúntanos al pedir.</p>';
 }
 
 function renderItemText(item, price) {
@@ -539,19 +656,7 @@ function renderItemText(item, price) {
                 item.description
                   ? `\n              <p class="carta-item-desc">${esc(item.description)}</p>`
                   : ''
-              }${price ? `\n              <p class="carta-item-price">${esc(price)}</p>` : ''}${
-                item.allergens && item.allergens.length
-                  ? `\n              <p class="carta-item-alerg"><strong>Alérgenos:</strong> ${item.allergens
-                      .map(esc)
-                      .join(', ')}</p>`
-                  : ''
-              }${
-                item.traces && item.traces.length
-                  ? `\n              <p class="carta-item-alerg"><strong>Puede contener trazas de:</strong> ${item.traces
-                      .map(esc)
-                      .join(', ')}</p>`
-                  : ''
-              }`;
+              }${price ? `\n              <p class="carta-item-price">${esc(price)}</p>` : ''}${allergenLine(item)}`;
 }
 
 // Identificador estable para el aria-labelledby de cada categoría.
@@ -660,11 +765,39 @@ export function renderContacto({ domain, site, ordering, business }) {
           }
         </dl>
 
-        <div class="airmail-rule" aria-hidden="true"></div>
         <p class="actions-row">
           <a href="tel:958442847" class="btn btn-primary" data-source="contacto">Llamar · 958 44 28 47</a>
           <a href="/carta/" class="btn btn-outline">Ver la carta</a>
         </p>
+        <div class="airmail-rule" aria-hidden="true"></div>
+        <h2 class="contact-form-title" id="form-title">Escríbenos</h2>
+        <form class="contact-form" id="contact-form" aria-labelledby="form-title" data-email="${esc((site && site.email) || 'info@voyvolandosantafe.com')}">
+          <div class="form-row">
+            <div class="field">
+              <label for="f-name">Nombre</label>
+              <input type="text" id="f-name" name="name" autocomplete="name" required>
+            </div>
+            <div class="field">
+              <label for="f-phone">Teléfono (opcional)</label>
+              <input type="tel" id="f-phone" name="phone" autocomplete="tel">
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-reason">¿Qué necesitas?</label>
+            <select id="f-reason" name="reason">
+              <option value="">Selecciona una opción</option>
+              <option>Hacer un pedido</option>
+              <option>Consulta general</option>
+              <option>Evento o grupo</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-message">Mensaje</label>
+            <textarea id="f-message" name="message" required></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Enviar mensaje</button>
+          <p class="form-note">El mensaje se abre en tu gestor de correo: nos llega directo, sin intermediarios.</p>
+        </form>
       </div>
     </section>`;
 

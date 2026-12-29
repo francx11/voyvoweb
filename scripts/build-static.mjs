@@ -23,7 +23,8 @@ import {
   applyJustEat,
   justEatVisible,
   applyGallery,
-  applyHeroDeal,
+  applyHeroMode,
+  applyFavorites,
   applyOffers,
   galleryVisible,
   cartaItems,
@@ -120,7 +121,13 @@ async function rewriteHtml() {
   html = applyJustEat(html, await readSnapshot('site'));
   html = applyGallery(html, await readSnapshot('site'));
   const offers = await readSnapshot('offers');
-  html = applyHeroDeal(html, offers);
+  const ordering = await readSnapshot('ordering/config');
+  html = applyHeroMode(html, { offers, ordering });
+  html = applyFavorites(html, {
+    menu: await readSnapshot('menu'),
+    site: await readSnapshot('site'),
+    ordering,
+  });
   html = applyOffers(html, offers);
   await fs.writeFile(index, html);
 

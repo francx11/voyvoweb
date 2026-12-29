@@ -81,11 +81,17 @@ router.put('/', requireAuth, (req, res) => {
 
 router.post('/:id/image', requireAuth, imageUpload.single('image'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Imagen requerida' });
-  const doc = read();
-  const item = doc.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: 'Oferta no encontrada' });
+  const exists = read().items.some((i) => i.id === req.params.id);
+  if (!exists) return res.status(404).json({ error: 'Oferta no encontrada' });
   try {
     const name = await saveWebp(req.file.buffer, OFFERS_IMG_DIR);
+    // Read after the await, or a text save made meanwhile would be undone.
+    const doc = read();
+    const item = doc.items.find((i) => i.id === req.params.id);
+    if (!item) {
+      removeImage(OFFERS_IMG_DIR, name);
+      return res.status(404).json({ error: 'Oferta no encontrada' });
+    }
     dropPhoto(item);
     item.image = `/assets/ofertas/${name}`;
     writeJSON(FILE, doc);

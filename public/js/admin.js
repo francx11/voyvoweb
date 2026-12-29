@@ -27,7 +27,26 @@
   }
 
   // ── API helper (cookie-based session; the browser sends it automatically) ──
+  // Rutas cuya última carga falló. Su formulario está vacío, y guardarlo
+  // borraría lo que hay en el servidor: se bloquea hasta que cargue bien.
+  const failedLoads = new Set();
+
   async function api(method, path, body) {
+    if (method === 'PUT' && failedLoads.has(path)) {
+      throw new Error('No se guardó: los datos no llegaron a cargarse. Recarga la página.');
+    }
+    if (method !== 'GET') return request(method, path, body);
+    try {
+      const json = await request(method, path);
+      failedLoads.delete(path);
+      return json;
+    } catch (err) {
+      failedLoads.add(path);
+      throw err;
+    }
+  }
+
+  async function request(method, path, body) {
     const opts = { method, headers: { 'Content-Type': 'application/json' } };
     if (body !== undefined) opts.body = JSON.stringify(body);
     const r = await fetch(path, opts);
@@ -238,14 +257,23 @@
   async function toggleItem(id, el) {
     el.classList.toggle('on');
     const active = el.classList.contains('on');
-    await api('PUT', `/api/menu/${id}`, { active }).catch(() => {});
+    try {
+      await api('PUT', `/api/menu/${id}`, { active });
+    } catch (err) {
+      el.classList.toggle('on', !active); // no se guardó: que no parezca que sí
+      toast(err.message, 'err');
+    }
   }
 
   async function deleteItem(id) {
     if (!confirm('¿Borrar esta pizza?')) return;
-    await api('DELETE', `/api/menu/${id}`);
-    loadMenu();
-    toast('Pizza eliminada');
+    try {
+      await api('DELETE', `/api/menu/${id}`);
+      loadMenu();
+      toast('Pizza eliminada');
+    } catch (err) {
+      toast(err.message, 'err');
+    }
   }
 
   // ── Menu display mode (products vs PDF) ──────────────────────────────────
@@ -379,7 +407,9 @@
   let ORDERING_CFG_CACHE = null;
   async function loadOrderingConfigCache(force) {
     if (ORDERING_CFG_CACHE && !force) return ORDERING_CFG_CACHE;
-    ORDERING_CFG_CACHE = await api('GET', '/api/ordering/settings').catch(() => ({}));
+    // Sin tarifas el editor guardaría el plato sin precio: mejor no abrirlo.
+    ORDERING_CFG_CACHE = await api('GET', '/api/ordering/settings').catch(() => null);
+    if (!ORDERING_CFG_CACHE) toast('No se pudieron cargar las tarifas, inténtalo de nuevo', 'err');
     return ORDERING_CFG_CACHE;
   }
 
@@ -477,6 +507,7 @@
     $('item-pricing-mode').value = 'fixed';
     pricingModeChanged();
     const cfg = await loadOrderingConfigCache();
+    if (!cfg) return;
     renderTierSelectOptions(cfg.tiers);
     renderModifierGroupCheckboxes(cfg.modifierGroups);
     openModal();
@@ -501,6 +532,7 @@
     setAllergens(p.traces, 'trace');
 
     const cfg = await loadOrderingConfigCache();
+    if (!cfg) return;
     renderTierSelectOptions(cfg.tiers);
     renderModifierGroupCheckboxes(cfg.modifierGroups);
     setModifierGroups(p.modifierGroupIds);
@@ -590,9 +622,13 @@
 
   async function deletePhoto(filename) {
     if (!confirm('¿Borrar esta foto?')) return;
-    await api('DELETE', `/api/gallery/${filename}`);
-    loadGallery();
-    toast('Foto eliminada');
+    try {
+      await api('DELETE', `/api/gallery/${filename}`);
+      loadGallery();
+      toast('Foto eliminada');
+    } catch (err) {
+      toast(err.message, 'err');
+    }
   }
 
   // Upload zone
@@ -808,6 +844,7 @@
     if (e.target.closest('.offer-img-remove')) {
       try {
         await api('DELETE', '/api/offers/' + offer.id + '/image');
+        collectOffers(); // lo escrito sin guardar no se pierde al repintar
         delete offer.image;
         renderOffers();
         toast('Foto quitada ✓');
@@ -1233,7 +1270,12 @@
   function renderOrderCard(o) {
     const time = new Date(o.createdAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     const payLabel = o.payment.method === 'stripe' ? 'Tarjeta' : 'Pago al recibir';
-    const payOk = o.payment.status === 'paid';
+    const payState = {
+      paid: '<span class="order-payment-ok">Pagado ✓</span>',
+      refunded: '<span class="order-payment-ok">Devuelto</span>',
+      pending: '<span class="order-payment-warn">⚠️ Sin pagar</span>',
+      on_receipt: '<span class="order-payment-warn">⚠️ Por cobrar</span>',
+    };
     const fulfIcon = o.fulfillment.type === 'delivery' ? '🏠' : '🛍️';
     const fulfText =
       o.fulfillment.type === 'delivery'
@@ -1274,7 +1316,7 @@
         <div class="order-meta-row">
           <span><strong>${esc(o.customer.name)}</strong> · <a href="tel:${esc(o.customer.phone)}">${esc(o.customer.phone)}</a></span>
           <span>${fulfIcon} ${fulfText}</span>
-          <span>${esc(payLabel)} — ${payOk ? '<span class="order-payment-ok">Pagado ✓</span>' : '<span class="order-payment-warn">⚠️ Pago al recibir</span>'}</span>
+          <span>${esc(payLabel)} — ${payState[o.payment.status] || ''}</span>
         </div>
         ${o.fulfillment.notes ? `<p style="font-size:0.8rem;color:var(--muted);margin-bottom:0.4rem"><em>${esc(o.fulfillment.notes)}</em></p>` : ''}
         <ul class="order-items">${itemsHtml}</ul>
