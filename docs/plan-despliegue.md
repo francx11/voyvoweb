@@ -103,13 +103,15 @@ se contaría dos veces.
 - [ ] Mínimo y envío por zona: hoy se cobra lo mismo en todas (`zoneTerms` no se aplica).
 - [ ] Privacidad (`public/privacidad/`): añadir los pedidos por la web y el bloqueo de teléfonos
       (hash y tres últimas cifras, 180 días).
-- [ ] Decidir quién mira la página Pedidos del panel: los pedidos web no entran en el TPV.
+- [ ] Publicar la versión del TPV que recibe los pedidos, poner el mismo `ORDERS_TPV_TOKEN` en el servidor y
+      en el TPV (Ajustes › Negocio › Pedidos de la web) y hacer un pedido de prueba con el ticket en papel.
+- [ ] La web no pregunta qué gratinado ni qué bebida en los combos: la caja lo pregunta por teléfono.
 
 ## Control de pedidos falsos
 
 `src/services/order-guard.js`. El primer pedido de un teléfono, una dirección nueva, 60 € o más, un
-teléfono extranjero o señales de robot dejan el pedido «Por confirmar»: el personal llama y lo
-confirma. Sin confirmar en 45 min, caduca. «Pedido falso» lo cancela y bloquea el teléfono (se puede
+teléfono extranjero o señales de robot marcan el pedido con «Llama antes de aceptarlo». Ninguno llega a
+cocina hasta que la caja lo acepta; sin contestar en 20 min, caduca. «Pedido falso» lo cancela y bloquea el teléfono (se puede
 desbloquear en la misma página). Máximo 2 pedidos abiertos por teléfono. Los límites están en
 `src/config.js`; `ORDER_CONFIRM_NEW=false` quita la llamada.
 

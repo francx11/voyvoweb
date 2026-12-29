@@ -136,6 +136,11 @@
     cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M5.5 9.5v5M18.5 9.5v5"/>',
     card: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M9 6h6v4H9zM9.5 14h.01M12 14h.01M14.5 14h.01M9.5 17.5h.01M12 17.5h.01M14.5 17.5h.01"/>',
   };
+  // Phone and address as the footer shows them (main.js keeps them up to date).
+  function onPage(selector) {
+    var el = $(selector);
+    return el ? el.textContent.trim() : '';
+  }
   function icon(name) {
     return '<svg class="cart-icon" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
   }
@@ -437,7 +442,7 @@
     $('#vv-c-mode-note').innerHTML = (wait ? '<strong>' + wait.min + '-' + wait.max + ' min</strong> ' : '') +
       (type === 'delivery'
         ? (fee ? 'Envío ' + formatPrice(fee) : 'Envío gratis') + ' · Pagas en la puerta'
-        : 'C. Cristóbal Colón, 7 · Pagas al recogerlo');
+        : esc(onPage('.js-address')) + ' · Pagas al recogerlo');
     $('#vv-hint-payment-cash').textContent = type === 'delivery' ? 'Al repartidor, en la puerta' : 'Al recogerlo';
     $('#vv-hint-payment-card').textContent = type === 'delivery' ? 'El repartidor lleva datáfono' : 'En el local, al recogerlo';
     renderLines(); // re-highlight lines blocked for the newly chosen type
@@ -566,7 +571,7 @@
     // A grey button always says why, right above it.
     var why = '';
     if (closed) why = 'Ahora mismo estamos cerrados';
-    else if (orderingConfig.tillMissing) why = 'Ahora mismo no podemos recibir pedidos por la web: llámanos al 958 44 28 47';
+    else if (orderingConfig.tillMissing) why = 'Ahora mismo no podemos recibir pedidos por la web: llámanos al ' + onPage('.js-phone');
     else if (hasBlockedLine) why = 'Hay algo en tu pedido que no se puede pedir así: míralo arriba';
     else if (belowMinimum && cart.length) why = 'Te faltan ' + formatPrice(missing) + ' para el mínimo a domicilio (' + formatPrice(delivery.minimum) + ')';
     var whyEl = $('#vv-c-why');

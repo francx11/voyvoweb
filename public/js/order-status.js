@@ -31,7 +31,13 @@
     p: ['Enviado', 'En cocina', 'Listo', 'Recogido'],
   };
   var STEP_OF = { pending_payment: 0, to_confirm: 0, confirmed: 1, preparing: 1, ready: 2, out_for_delivery: 2, delivered: 3 };
-  var PHONE_LINK = '<a href="tel:958442847">958 44 28 47</a>';
+  // Phone and address as the footer shows them, not written down here again.
+  function onPage(selector) {
+    var el = document.querySelector(selector);
+    return el ? el.textContent.trim() : '';
+  }
+  var phone = onPage('.js-phone');
+  var PHONE_LINK = '<a href="tel:' + phone.replace(/\D/g, '') + '">' + esc(phone) + '</a>';
   // Statuses reached once payment/confirmation has gone through: the
   // customer's cart is spent and should be emptied (mirrors what cart.js
   // already does immediately for pay-on-receipt orders).
@@ -41,7 +47,7 @@
   var ACTIVE_POLL_MS = 15000;
 
   function fulfillmentLabel(type) {
-    return type === 'delivery' ? 'A domicilio' : 'Para recoger en C. Cristóbal Colón, 7';
+    return type === 'delivery' ? 'A domicilio' : 'Para recoger en ' + onPage('.js-address');
   }
 
   function paymentLabel(order) {

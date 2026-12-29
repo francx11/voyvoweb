@@ -95,8 +95,26 @@ El flag tiene prioridad sobre el interruptor "Pedidos online activados" del pane
 siendo el interruptor del día a día (cerrar pedidos puntualmente), y `ORDERING_ENABLED` el de la
 fase del proyecto. Las tarifas, extras y horarios se pueden preparar con la función apagada.
 
-Para encenderlo: `ORDERING_ENABLED=true` + claves de Stripe en `.env`, y un hosting con backend
-(no GitHub Pages).
+Para encenderlo: `ORDERING_ENABLED=true` en `.env` y un hosting con backend (no GitHub Pages). Se paga
+en la puerta; el pago con tarjeta en la web sigue apagado (`ORDERING_ONLINE_PAYMENT`).
+
+### Los pedidos llegan a la caja
+
+Ningún pedido llega a cocina hasta que el local lo acepta (`to_confirm` → `confirmed`), y al aceptarlo
+dice en cuántos minutos está: el cliente ve la hora en `pedido.html`. Nadie contesta en 20 minutos →
+caduca. Quien acepta puede ser:
+
+- **el TPV** (`francx11/tpv`), que pregunta cada 10 s a `/api/tpv/orders` con el token
+  `ORDERS_TPV_TOKEN` y contesta con `accept`, `delay`, `reject` o `fake` (`src/routes/tpv.js`). Con el
+  token puesto, si la caja lleva 3 minutos sin preguntar la web deja de admitir pedidos y pide llamar;
+- **el panel** (`/admin` → Pedidos), con el mismo código detrás (`src/services/order-actions.js`).
+
+### Probarlo sin riesgo
+
+`pnpm prueba` arranca la web con los pedidos encendidos sobre una copia de los datos (`.prueba/`) y
+protegida con una clave que va en el enlace. Con `TPV_DIST=<carpeta>` (lo que deja `pnpm --filter
+@tpv/pos build:prueba` en el repo del TPV) sirve además una caja de prueba en `/tpv/`. No cobra, no
+manda correos y no toca ni `data/` ni la caja del local. `pnpm prueba --limpiar` empieza de cero.
 
 ## Despliegue estático (GitHub Pages)
 
