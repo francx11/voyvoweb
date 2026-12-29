@@ -12,6 +12,7 @@
   function formatPrice(n) { return Number(n).toFixed(2).replace('.', ',') + ' €'; }
 
   var CART_KEY = 'vv_cart';
+  var API = (window.VV_ORDERS_API || '') + '/api/orders/'; // as in cart.js
   var POLL_MS = 5000;
 
   // `d` is a delivery order, `p` one to pick up.
@@ -91,7 +92,7 @@
       if (!window.confirm('¿Seguro que quieres cancelar este pedido?')) return;
       btn.disabled = true;
       errEl.hidden = true;
-      fetch('/api/orders/' + encodeURIComponent(id) + '/cancel?t=' + encodeURIComponent(token), {
+      fetch(API + encodeURIComponent(id) + '/cancel?t=' + encodeURIComponent(token), {
         method: 'POST',
       })
         .then(function (r) { return r.json().then(function (j) { return { status: r.status, json: j }; }); })
@@ -219,7 +220,7 @@
 
   var pollTimer = null;
   function poll(id, token) {
-    fetch('/api/orders/' + encodeURIComponent(id) + '/status?t=' + encodeURIComponent(token))
+    fetch(API + encodeURIComponent(id) + '/status?t=' + encodeURIComponent(token))
       .then(function (r) {
         if (r.status === 404) { renderNotFound(); return null; }
         if (!r.ok) { renderError(); return null; }

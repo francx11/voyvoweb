@@ -119,6 +119,57 @@ export function applyHeroMode(html, { offers, ordering } = {}) {
 // orden de la carta. Misma regla y mismo marcado que favorites()/favHtml() de
 // public/js/main.js.
 const FAV_COUNT = 6;
+const SCHEMA_DAYS = {
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday',
+  sun: 'Sunday',
+};
+
+// Pueblos y horario de los datos de Google de la portada, sacados de
+// ordering.json: se cambian desde el panel y no se quedan viejos aquí.
+export function applyBusinessTerms(html, ordering) {
+  const { delivery = {}, schedule = {} } = ordering || {};
+  const windows = new Map();
+  for (const [day, name] of Object.entries(SCHEMA_DAYS)) {
+    for (const [opens, closes] of schedule[day] || []) {
+      const key = `${opens}-${closes}`;
+      windows.set(key, [...(windows.get(key) || []), name]);
+    }
+  }
+  const put = (field, rows) => {
+    const block = new RegExp(`"${field}": \\[[\\s\\S]*?\\n    \\]`);
+    if (!block.test(html)) throw new Error(`index.html sin ${field}`);
+    // Un nombre escrito en el panel no puede cerrar el <script>.
+    const text = rows.map((r) => `      ${r.replace(/</g, '\\u003c')}`).join(',\n');
+    html = html.replace(block, () => `"${field}": [\n${text}\n    ]`);
+  };
+  if (delivery.zones?.length) {
+    put(
+      'areaServed',
+      delivery.zones.map((z) => `{ "@type": "Place", "name": ${JSON.stringify(z)} }`)
+    );
+  }
+  if (windows.size) {
+    put(
+      'openingHoursSpecification',
+      [...windows].map(([key, dayOfWeek]) => {
+        const [opens, closes] = key.split('-');
+        return JSON.stringify({
+          '@type': 'OpeningHoursSpecification',
+          dayOfWeek,
+          opens,
+          closes,
+        });
+      })
+    );
+  }
+  return html;
+}
+
 export function favorites(menu, ordering, site) {
   const withPhoto = cartaItems(menu, ordering).filter(
     (item) => menuPhoto(item, site) && !NO_PHOTO_CATEGORIES.includes(item.category || '')

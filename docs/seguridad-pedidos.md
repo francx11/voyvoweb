@@ -40,6 +40,8 @@ hubiera ataques, el paso siguiente es Cloudflare Turnstile (y añadirlo a la pol
 
 ## Protección de datos
 
+Qué se guarda y cuánto: [pedidos-cloudflare.md](pedidos-cloudflare.md).
+
 En el pedido sale la información básica con enlace a `/privacidad/#pedidos`. No hay casilla de
 consentimiento: la base es el contrato y no se hace publicidad. Las páginas legales tienen dos textos, con y
 sin pedidos (`src/lib/ordering-blocks.js`), y se publica el que toca. Los alérgenos salen antes de añadir
@@ -48,8 +50,9 @@ cada producto, y el botón dice «con obligación de pago» (art. 98.2 de la Ley
 Pendiente antes de encenderlo:
 
 - [ ] Que la gestoría o un asesor revise `/privacidad/` y `/aviso-legal/`.
-- [ ] Contrato de encargado de tratamiento (art. 28) con la empresa que aloje el servidor. Elegirla en la UE o
-      añadir la transferencia internacional a la política.
+- [ ] Encargado de tratamiento (art. 28): Cloudflare. Su contrato (DPA) va incluido en las condiciones del plan
+      gratuito; guardar una copia. Los pedidos se guardan en la UE (`jurisdiction('eu')`) y la política ya nombra a
+      Cloudflare y su adhesión al Marco de Privacidad de Datos UE-EE. UU.: comprobar que sigue en vigor.
 - [ ] Apuntar «pedidos online» y «teléfonos bloqueados» en el registro de actividades (art. 30).
 - [ ] Decidir cuánto se guarda la ficha de cliente en el TPV y cómo se borra si alguien lo pide: hoy el TPV no
       tiene un botón para borrarla.

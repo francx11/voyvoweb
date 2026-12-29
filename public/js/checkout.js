@@ -60,7 +60,10 @@
       '<p class="od-small"><span id="od-when"></span> Al pedir aceptas las <a href="/aviso-legal/#pedidos" target="_blank" rel="noopener">condiciones</a>.</p></div></form>';
     $('od-order').addEventListener('submit', onSubmit);
     $('od-order').addEventListener('input', function (e) { setError(e.target.id, ''); });
-    $('od-order').addEventListener('change', function (e) { if (e.target.name === 'payment') refresh(); });
+    $('od-order').addEventListener('change', function (e) {
+      if (e.target.name === 'payment') refresh();
+      if (e.target.id === 'od-zone') cart.setZone(e.target.value);
+    });
     wireAddressAutocomplete();
     refresh();
   }
@@ -168,7 +171,7 @@
   function fetchAddressSuggestions(q) {
     if (addressAbortController) addressAbortController.abort();
     addressAbortController = ('AbortController' in window) ? new AbortController() : null;
-    fetch('/api/places/autocomplete?input=' + encodeURIComponent(q), {
+    fetch(VV.ordersApi + 'places/autocomplete?input=' + encodeURIComponent(q), {
       signal: addressAbortController ? addressAbortController.signal : undefined,
     })
       .then(function (r) { return r.json(); })
@@ -212,7 +215,7 @@
   }
   function prepareProof() {
     if (proofPromise) return proofPromise;
-    proofPromise = fetch('/api/orders/challenge')
+    proofPromise = fetch(VV.ordersApi + 'orders/challenge')
       .then(function (r) { return r.json(); })
       .then(solveChallenge);
     proofPromise.catch(function () { proofPromise = null; }); // offline: tried again when sending
@@ -247,7 +250,7 @@
       .then(function (proof) {
         var aborter = new AbortController();
         var timer = setTimeout(function () { aborter.abort(); }, 20000);
-        return fetch('/api/orders', {
+        return fetch(VV.ordersApi + 'orders', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
           body: JSON.stringify(Object.assign({}, body, { proof: proof })),
@@ -290,6 +293,7 @@
         return out;
       }),
       website: $('od-website').value,
+      total: cart.total(), // the server refuses to charge a different one
     };
     if (payment !== 'stripe') body.payAtDoor = payment;
     if (payment === 'cash' && delivery) body.cashWith = Number(picked('cash')) || null;
@@ -313,6 +317,7 @@
     $('od-send').disabled = true;
     $('od-send-label').textContent = 'Enviando…';
     sendOrder(orderBody()).then(function (res) {
+      if (!res.ok) VV.reload(); // paused, sold out…: show it now
       if (!res.ok) { stop((res.json && res.json.error) || 'No se pudo enviar el pedido.'); return; }
       if (res.json.checkoutUrl) { window.location.href = res.json.checkoutUrl; return; }
       forgetRequestKey();

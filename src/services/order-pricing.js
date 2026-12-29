@@ -6,6 +6,7 @@ const { ORDERING_FILE, ORDER_MAX_QTY, ORDER_MAX_ITEMS } = require('../config');
 const { readJSON } = require('../lib/json-store');
 const { cleanText } = require('../lib/clean-text');
 const { resolveGroups } = require('./modifier-groups');
+const online = require('./online-state');
 const { resolveOffers, offerDiscounts } = require('./order-offers');
 
 const MENU_FILE = 'menu.json';
@@ -42,7 +43,10 @@ function isHalvable(item, ordering) {
   });
 }
 
-function priceLine(raw, item, ordering, fulfillmentType, menuById) {
+// Set by the shop in the middle of the night: the page may not know yet.
+const rejectSoldOut = (name) => reject(`Se nos ha acabado: ${name}. Quítalo o cámbialo por otro`);
+
+function priceLine(raw, item, ordering, fulfillmentType, menuById, stock) {
   const qty = Number(raw.qty);
   if (!Number.isInteger(qty) || qty < 1 || qty > ORDER_MAX_QTY) {
     reject(`Cantidad inválida para "${item.name}"`);
@@ -51,6 +55,8 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
   if (item.fulfillment === 'pickup_only' && fulfillmentType !== 'pickup') {
     reject(`"${item.name}" solo está disponible para recoger`);
   }
+
+  if (stock.item(item.id)) rejectSoldOut(item.name);
 
   // Base price: size variant or fixed.
   const sizes = itemSizes(item, ordering);
@@ -64,6 +70,7 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
     if (size.fulfillment && size.fulfillment !== fulfillmentType) {
       reject(`Ese tamaño de "${item.name}" no está disponible para este tipo de pedido`);
     }
+    if (stock.size(item, size.id)) rejectSoldOut(`${item.name}, ${size.label.split(' · ')[0]}`);
     unitCents = toCents(size.price);
     sizeId = size.id;
     sizeLabel = size.label;
@@ -98,6 +105,7 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
       })
       .find(Boolean);
     if (!match) reject(`Extra no permitido para "${item.name}"`);
+    if (stock.option(id)) rejectSoldOut(match.opt.label);
     modifiers.push({
       id: match.opt.id,
       label: match.opt.label,
@@ -129,6 +137,7 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
     if (!isHalvable(halfItem, ordering)) {
       reject(`"${halfItem.name}" no se puede pedir mitad y mitad`);
     }
+    if (stock.item(halfItem.id)) rejectSoldOut(halfItem.name);
     half = { itemId: halfItem.id, name: halfItem.name };
   }
 
@@ -158,9 +167,18 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
   };
 }
 
+// Delivery fee and minimum order of a town: its own, or the general ones.
+function deliveryTerms(delivery, zone) {
+  const own = ((delivery || {}).zoneTerms || {})[zone] || {};
+  return {
+    fee: own.fee ?? (delivery || {}).fee ?? 0,
+    minimum: own.minimum ?? (delivery || {}).minimum ?? 0,
+  };
+}
+
 // Validates and prices a whole order. Returns the snapshot to persist,
 // or throws err.status = 422 with a customer-readable message.
-function priceOrder(rawItems, fulfillmentType) {
+function priceOrder(rawItems, fulfillmentType, zone) {
   if (!Array.isArray(rawItems) || rawItems.length === 0) reject('El pedido está vacío');
   if (rawItems.length > ORDER_MAX_ITEMS) reject('Demasiadas líneas en el pedido');
 
@@ -168,12 +186,13 @@ function priceOrder(rawItems, fulfillmentType) {
   const ordering = readJSON(ORDERING_FILE, {});
   ordering.modifierGroups = resolveGroups(ordering.modifierGroups, menu);
   const byId = new Map(menu.map((p) => [p.id, p]));
+  const stock = online.stock();
 
   const items = rawItems.map((raw) => {
     if (!raw || typeof raw !== 'object') reject('Un producto del pedido no es válido');
     const item = byId.get(String(raw.itemId));
     if (!item || item.active === false) reject('Un producto del carrito ya no está disponible');
-    return priceLine(raw, item, ordering, fulfillmentType, byId);
+    return priceLine(raw, item, ordering, fulfillmentType, byId, stock);
   });
 
   const subtotalCents = items.reduce((sum, li) => sum + li._cents, 0);
@@ -183,14 +202,16 @@ function priceOrder(rawItems, fulfillmentType) {
     fulfillmentType
   );
   const discountCents = discounts.reduce((sum, d) => sum + d.cents, 0);
-  const delivery = ordering.delivery || {};
+  const terms = deliveryTerms(ordering.delivery, zone);
   let feeCents = 0;
   if (fulfillmentType === 'delivery') {
-    const minimumCents = toCents(delivery.minimum || 0);
+    const minimumCents = toCents(terms.minimum);
     if (subtotalCents < minimumCents) {
-      reject(`El pedido mínimo a domicilio es ${(minimumCents / 100).toFixed(2)} €`);
+      reject(
+        `El pedido mínimo a domicilio${zone ? ` en ${zone}` : ''} es ${(minimumCents / 100).toFixed(2)} €`
+      );
     }
-    feeCents = toCents(delivery.fee || 0);
+    feeCents = toCents(terms.fee);
   }
 
   for (const li of items) {

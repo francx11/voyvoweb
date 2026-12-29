@@ -1701,7 +1701,7 @@
                 (o, i) => `
               <tr>
                 <td><input type="text" class="mini-input" data-group="${esc(key)}" data-opt-index="${i}" data-field="label" value="${esc(o.label || '')}"></td>
-                <td><input type="number" class="mini-input" min="0" step="0.10" data-group="${esc(key)}" data-opt-index="${i}" data-field="price" value="${o.price != null ? o.price : 0}"></td>
+                <td><input type="number" class="mini-input" min="0" step="0.10" data-group="${esc(key)}" data-opt-index="${i}" data-field="price" value="${o.price != null ? o.price : 0}"${o.priceFrom ? ' disabled title="Se cambia en su plato de la carta, en Extras"' : ''}></td>
                 <td><button type="button" class="btn btn-danger btn-sm" data-action="remove-option" data-group="${esc(key)}" data-opt-index="${i}">×</button></td>
               </tr>
             `

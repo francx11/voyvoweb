@@ -1,9 +1,9 @@
 // What the shop can do with an online order: accept it with a time, ask for
 // more time, reject it or report it as fake. Shared by the admin panel
 // (routes/orders.js) and the till (routes/tpv.js).
-const { ORDER_WAIT } = require('../config');
 const orders = require('./orders-store');
 const guard = require('./order-guard');
+const online = require('./online-state');
 const stripeClient = require('./stripe-client');
 const mailer = require('./mailer');
 
@@ -31,7 +31,7 @@ function find(id) {
 
 // The kitchen starts here. `minutes` is what the customer is told to wait.
 function accept(id, rawMinutes) {
-  const minutes = minutesOf(rawMinutes, ORDER_WAIT.max);
+  const minutes = minutesOf(rawMinutes, online.wait().max);
   const order = find(id);
   // Asked again because the first answer got lost: same order, same time.
   if (order.status === 'confirmed' && order.acceptedAt) return order;

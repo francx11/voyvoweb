@@ -6,9 +6,10 @@
  * GET to dist/api/<name>.json, so the shipped HTML/CSS/JS is byte-identical
  * to what the Node deployment serves and the two can never drift.
  *
- * What is left out: the admin panel, the ordering page and the order-status page
- * (they need the API), and online ordering, which is forced off — a static host cannot take
- * an order. Content changes go through the panel locally, then a rebuild.
+ * What is left out: the admin panel. And online ordering, unless ORDERS_API says
+ * where the server that takes the orders is (cloudflare/): a static host cannot
+ * take one. With it, /pedir/ and /pedido.html are published too and only those two
+ * pages talk to that server.
  *
  * Usage: pnpm build:static   →   dist/
  */
@@ -24,6 +25,7 @@ import {
   justEatVisible,
   applyGallery,
   applyHomeMeta,
+  applyBusinessTerms,
   applyHeroMode,
   applyFavorites,
   applyOffers,
@@ -38,7 +40,7 @@ import { applySecurityMeta } from './lib/security-meta.mjs';
 
 // Must be set before src/config is required: the flag is read at load time,
 // and an ordering-enabled .env must never leak into a backendless build.
-process.env.ORDERING_ENABLED = 'false';
+process.env.ORDERING_ENABLED = process.env.ORDERS_API ? 'true' : 'false';
 
 const require = createRequire(import.meta.url);
 const {
@@ -49,9 +51,11 @@ const {
   BUSINESS,
   ANALYTICS,
   CSP,
+  ORDERS_API,
   REFERRER_POLICY,
 } = require('../src/config');
 const { applyOrderingBlocks } = require('../src/lib/ordering-blocks');
+const { readJSON } = require('../src/lib/json-store');
 const { createApp } = require('../src/app');
 const { ensureThemeCss, themeColor } = require('../src/services/theme-store');
 
@@ -113,14 +117,40 @@ async function htmlFiles(dir) {
   return out;
 }
 
-// This site takes no orders: no page may say it does or link to /pedir/. After
-// every page is written, because the header and the call bar carry both versions.
+// Without orders no page may say it takes them or link to /pedir/. After every
+// page is written, because the header and the call bar carry both versions.
 async function dropOrderingTexts() {
   for (const file of await htmlFiles(DIST_DIR)) {
     const before = await fs.readFile(file, 'utf-8');
-    const after = applyOrderingBlocks(before, false);
+    const after = applyOrderingBlocks(before, Boolean(ORDERS_API));
     if (after !== before) await fs.writeFile(file, after);
   }
+}
+
+// The two pages that need the orders server get its address, and it gets the menu
+// from here: what is seen and what is charged come out of the same build.
+const ORDER_PAGES = ['pedir/index.html', 'pedido.html'];
+async function connectOrders() {
+  const { origin } = new URL(ORDERS_API);
+  for (const page of ORDER_PAGES) {
+    const file = path.join(DIST_DIR, page);
+    const html = await fs.readFile(file, 'utf-8');
+    const tag = `<script>window.VV_STATIC = true; window.VV_ORDERS_API = ${JSON.stringify(origin)};</script>\n</head>`;
+    await fs.writeFile(
+      file,
+      html.replace('</head>', () => tag)
+    );
+  }
+  CSP['connect-src'].push(origin);
+  const { phone } = readJSON('config.json', {}).site || {};
+  await fs.writeFile(
+    path.join(DIST_DIR, 'pedir', 'datos.json'),
+    JSON.stringify({
+      menu: readJSON('menu.json', []),
+      ordering: readJSON('ordering.json', {}),
+      config: { site: { phone } },
+    })
+  );
 }
 
 async function rewriteHtml() {
@@ -134,6 +164,7 @@ async function rewriteHtml() {
   html = applyGallery(html, await readSnapshot('site'));
   const offers = await readSnapshot('offers');
   const ordering = await readSnapshot('ordering/config');
+  html = applyBusinessTerms(html, ordering);
   html = applyHeroMode(html, { offers, ordering });
   const menu = await readSnapshot('menu');
   html = applyHomeMeta(html, { menu, ordering });
@@ -224,8 +255,7 @@ async function assertBusinessData() {
     BUSINESS.disambiguation,
     ...BUSINESS.sameAs,
   ];
-  // Las zonas de reparto de ordering.json, una a una, en el areaServed escrito
-  // a mano en la portada: /contacto/ y /a-domicilio/ las generan solas.
+  // Las zonas de reparto de ordering.json, una a una, en el areaServed.
   const ordering = await readSnapshot('ordering/config');
   for (const zone of (ordering.delivery && ordering.delivery.zones) || []) {
     expected.push(`{ "@type": "Place", "name": ${JSON.stringify(zone)} }`);
@@ -353,6 +383,7 @@ async function writeHostingFiles() {
     { loc: '/', changefreq: 'weekly', priority: '1.0' },
     { loc: '/carta/', changefreq: 'weekly', priority: '0.9', images: cartaImages },
     { loc: '/a-domicilio/', changefreq: 'monthly', priority: '0.8' },
+    ...(ORDERS_API ? [{ loc: '/pedir/', changefreq: 'weekly', priority: '0.9' }] : []),
     { loc: '/contacto/', changefreq: 'monthly', priority: '0.7' },
     { loc: '/aviso-legal/', changefreq: 'yearly', priority: '0.3' },
     { loc: '/privacidad/', changefreq: 'yearly', priority: '0.3' },
@@ -477,6 +508,10 @@ async function main() {
   await writeHostingFiles();
   log(`CNAME ${SITE_DOMAIN}, robots.txt, sitemap.xml, 404.html, .nojekyll`);
   await dropOrderingTexts();
+  if (ORDERS_API) {
+    await connectOrders();
+    log(`/pedir/ conectada con ${ORDERS_API}`);
+  }
   // La última: así cubre también carta/, contacto/ y 404.html, que se acaban
   // de escribir.
   const tracked = await injectAnalytics();

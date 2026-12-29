@@ -12,6 +12,8 @@ backups/
 
 # Export estático (scripts/build-static.mjs) — se regenera en cada deploy
 dist/
+dist-pedidos/
+.wrangler/
 
 # Generado por src/services/theme-store.js desde data/theme.json
 public/css/theme.css
@@ -24,3 +26,4 @@ data/CodigoQRVoyvo.png
 
 # Servidor de ensayo (pnpm prueba): copia de datos, pedidos inventados y clave
 .prueba/
+cloudflare/.dev.vars*

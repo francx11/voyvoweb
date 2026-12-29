@@ -27,11 +27,18 @@ function createIpLimiter({ max, windowMs }) {
     }
     return rec;
   };
-  setInterval(() => [...hits.keys()].forEach(current), 10 * 60 * 1000).unref();
+  // No timer: Cloudflare does not allow one outside a request.
+  let swept = Date.now();
+  const sweep = () => {
+    if (Date.now() - swept < windowMs) return;
+    swept = Date.now();
+    [...hits.keys()].forEach(current);
+  };
 
   return {
     isLimited: (ip) => (current(visitorKey(ip))?.count || 0) >= max,
     register(ip) {
+      sweep();
       const key = visitorKey(ip);
       const rec = current(key);
       if (rec) rec.count++;

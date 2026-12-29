@@ -88,6 +88,11 @@ function createApp() {
   if (FEATURES.ordering) {
     app.use('/api/places', require('./routes/places')); // address autocomplete, checkout only
     app.use('/api/orders', require('./routes/orders'));
+    app.use(
+      '/api/online',
+      require('./middleware/require-auth'),
+      require('./routes/online')({ blocked: true })
+    );
     // Without a token there is no till: the route does not exist.
     if (ORDERS_TPV_TOKEN) app.use('/api/tpv', require('./routes/tpv'));
   }

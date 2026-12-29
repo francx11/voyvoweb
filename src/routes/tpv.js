@@ -3,10 +3,12 @@
 // bearer token (ORDERS_TPV_TOKEN), never with the admin cookie.
 const crypto = require('crypto');
 const { Router } = require('express');
-const { ORDERS_TPV_TOKEN, ORDER_WAIT } = require('../config');
+const { ORDERS_TPV_TOKEN } = require('../config');
 const orders = require('../services/orders-store');
 const actions = require('../services/order-actions');
+const online = require('../services/online-state');
 const tillPresence = require('../services/till-presence');
+const onlineRouter = require('./online');
 
 const router = Router();
 const { bad } = actions;
@@ -59,8 +61,11 @@ router.get('/orders', (_req, res) => {
     .listOrders()
     .filter((o) => o.status === 'to_confirm' || (o.status === 'confirmed' && !o.tillAt))
     .reverse(); // oldest first
-  res.json({ orders: list.map(forTill), wait: ORDER_WAIT });
+  res.json({ orders: list.map(forTill), wait: online.wait(), pause: online.pause() });
 });
+
+// Pause and sold out, without leaving the till.
+router.use('/online', onlineRouter());
 
 const action = (run) => async (req, res, next) => {
   try {

@@ -29,6 +29,10 @@ fs.mkdirSync(DATA, { recursive: true });
 for (const name of COPIED) {
   fs.copyFileSync(path.join(ROOT, 'data', `${name}.json`), path.join(DATA, `${name}.json`));
 }
+// Open at any time, to be able to rehearse in the morning.
+const orderingFile = path.join(DATA, 'ordering.json');
+const ordering = JSON.parse(fs.readFileSync(orderingFile, 'utf8'));
+fs.writeFileSync(orderingFile, JSON.stringify({ ...ordering, forceOpen: true }, null, 2));
 fs.cpSync(path.join(ROOT, 'data', 'themes'), path.join(DATA, 'themes'), { recursive: true });
 
 const keyFile = path.join(HOME, 'clave.txt');

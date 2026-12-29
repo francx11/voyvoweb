@@ -221,3 +221,10 @@
   .od-has-bar .od-footer { padding-bottom: 2rem; }
 }
 @media (max-width: 350px) { .od-size b { font-size: 0.95rem; } .od-cta { padding-inline: 1rem; } }
+
+/* What the shop has marked as sold out: still on the menu, so nobody wonders,
+   but it cannot be chosen. */
+.od-dish.is-out { cursor: default; }
+.od-dish.is-out img { filter: grayscale(1); opacity: .55; }
+.od-dish.is-out .od-tag { justify-self: start; align-self: flex-start; }
+.od-opt.is-out, .od-size.is-out { opacity: .6; cursor: not-allowed; }

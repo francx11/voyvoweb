@@ -2,11 +2,12 @@
 // they don't. FEATURES.ordering is the deployment-level kill switch: with it off
 // the answer is enabled:false whatever ordering.json says, because the routes
 // that would take the order are not even mounted.
-const { ORDERING_FILE, ORDER_WAIT, ORDERS_TEST_MODE, FEATURES } = require('../config');
+const { ORDERING_FILE, ORDERS_TEST_MODE, FEATURES } = require('../config');
 const { readJSON } = require('../lib/json-store');
 const { isOpenNow, todayWindows } = require('./ordering-schedule');
 const { resolveGroups } = require('./modifier-groups');
 const { resolveOffers } = require('./order-offers');
+const online = require('./online-state');
 const stripeClient = require('./stripe-client');
 const tillPresence = require('./till-presence');
 
@@ -37,7 +38,10 @@ function publicOrdering() {
       zoneTerms: delivery.zoneTerms || {},
     },
     stripeEnabled: enabled && FEATURES.onlinePayment && stripeClient.isConfigured(),
-    wait: ORDER_WAIT,
+    wait: online.wait(),
+    // { until }: a time, or null for the rest of the day.
+    pause: enabled ? online.pause() : null,
+    soldOut: Object.keys(online.soldOut()), // keys as in online-state.js
     tillMissing: enabled && tillPresence.isMissing(),
     testMode: enabled && ORDERS_TEST_MODE,
   };

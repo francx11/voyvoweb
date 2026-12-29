@@ -4,7 +4,12 @@ require('dotenv').config();
 
 const path = require('path');
 
-const ROOT = path.join(__dirname, '..');
+// Address of the server that takes the orders when the website is published as
+// static files (cloudflare/). Empty: the website takes none.
+const ORDERS_API = process.env.ORDERS_API || '';
+
+// Cloudflare has neither a folder nor files to serve.
+const ROOT = path.join(typeof __dirname === 'string' ? __dirname : '/', '..');
 const PUBLIC_DIR = process.env.PUBLIC_DIR || path.join(ROOT, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 
@@ -80,7 +85,11 @@ module.exports = {
   ORDER_PENDING_TTL: 60 * 60 * 1000, // unpaid Stripe orders expire after 1h
   ORDER_MAX_QTY: 20,
   ORDER_MAX_ITEMS: 30,
-  ORDER_RETENTION_DAYS: 90,
+  ORDER_CONTACT_DAYS: 7, // then the order is deleted, with its name, phone and address
+  ORDER_RETENTION_DAYS: 90, // how long we remember (as a hash) that a phone has ordered before
+  ONLINE_FILE: 'online.json', // pause, sold out and today's wait (online-state.js)
+  TILL_FILE: 'till.json',
+  BOT_FILE: 'bot-check.json',
   ORDER_MAX_FAILS: 10, // orders per IP per window
   ORDER_WINDOW: 15 * 60 * 1000,
   ORDER_MAX_WAITING: Number(process.env.ORDER_MAX_WAITING) || 15, // unanswered orders at once; beyond this it is a flood, not a busy night
@@ -91,13 +100,13 @@ module.exports = {
   BLOCKED_PHONES_FILE: 'blocked-phones.json',
   ORDER_CONFIRM_NEW: process.env.ORDER_CONFIRM_NEW !== 'false', // call first-time customers
   ORDER_CONFIRM_TTL: 20 * 60 * 1000, // nobody accepted it: expires, never reaches the kitchen
-  ORDER_WAIT: { min: 40, max: 45 }, // usual minutes from order to door, shown before ordering
+  ORDER_WAIT: { min: 40, max: 45 }, // minutes from order to door when ordering.json does not say
   // The shop's till reads and answers the orders with this token (routes/tpv.js).
   ORDERS_TPV_TOKEN: process.env.ORDERS_TPV_TOKEN || '',
   // Rehearsal server (pnpm prueba): says so on every page, orders are not real.
   ORDERS_TEST_MODE: process.env.ORDERS_TEST_MODE === 'true',
   ORDER_MAX_ACTIVE_PER_PHONE: Number(process.env.ORDER_MAX_ACTIVE_PER_PHONE) || 2,
-  ORDER_REVIEW_TOTAL: 60, // € from which even a known customer gets a call
+  ORDER_REVIEW_TOTAL: 60, // € from which even a known customer gets a call, unless ordering.json says other
   ORDER_BLOCK_DAYS: 180,
   ORDER_CANCEL_WINDOW: 5 * 60 * 1000, // self-cancel for orders already paid online
   PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL || 'http://localhost:3000',
@@ -162,19 +171,24 @@ module.exports = {
     'form-action': ["'self'"],
     'upgrade-insecure-requests': [],
   },
+  ORDERS_API,
   REFERRER_POLICY: 'strict-origin-when-cross-origin',
   STATIC_EXCLUDE: [
     'admin.html',
-    'pedido.html',
     'css/admin.css',
     'js/admin.js',
-    'js/order-status.js',
-    'pedir',
-    'pedir/index.html',
-    'css/pedir.css',
-    'js/pedir.js',
-    'js/cart.js',
-    'js/checkout.js',
-    'js/order-offers.js',
+    ...(ORDERS_API
+      ? []
+      : [
+          'pedido.html',
+          'js/order-status.js',
+          'pedir',
+          'pedir/index.html',
+          'css/pedir.css',
+          'js/pedir.js',
+          'js/cart.js',
+          'js/checkout.js',
+          'js/order-offers.js',
+        ]),
   ],
 };

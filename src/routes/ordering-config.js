@@ -76,6 +76,9 @@ function sanitizeOrderingConfig(body, current) {
           label: String(o.label || '').slice(0, 40),
           price: num(o.price, 99),
           ...(SLUG.test(o.asks || '') ? { asks: o.asks } : {}),
+          ...(/^[a-z0-9-]+(:[a-z0-9-]+)?$/.test(o.priceFrom || '')
+            ? { priceFrom: o.priceFrom }
+            : {}),
         }))
         .filter((o) => o.label);
       if (!options.length) continue;

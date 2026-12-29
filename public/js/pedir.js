@@ -82,10 +82,11 @@
       box.querySelector('[value="' + cart.mode() + '"]').checked = true;
     });
     var cfg = cart.config();
-    var delivery = cfg.delivery || {};
+    var terms = cart.terms();
+    var from = function (what) { return terms.from[what] ? 'desde ' : ''; };
     $('od-terms').innerHTML = icon('clock') + '<span>' + (cfg.wait ? '<b>' + cfg.wait.min + '-' + cfg.wait.max + ' min</b> · ' : '') +
       (cart.mode() === 'delivery'
-        ? (delivery.fee ? 'Envío ' + euros(delivery.fee) : 'Envío gratis') + (delivery.minimum ? ' · Mínimo ' + euros(delivery.minimum) : '')
+        ? (terms.fee || terms.from.fee ? 'Envío ' + from('fee') + euros(terms.fee) : 'Envío gratis') + (terms.minimum ? ' · Mínimo ' + from('minimum') + euros(terms.minimum) : '')
         : esc(VV.address)) + '</span>';
   }
 
@@ -116,17 +117,24 @@
     return order.map(function (c) { return { name: c, id: 'cat-' + slug(c), items: by[c] }; });
   }
   function dishHtml(p) {
-    return '<li><button type="button" class="od-dish" data-act="dish" data-id="' + esc(p.id) + '" data-text="' +
+    var gone = cart.isSoldOut(p);
+    return '<li><button type="button" class="od-dish' + (gone ? ' is-out' : '') + '"' + (gone ? ' disabled' : '') + ' data-act="dish" data-id="' + esc(p.id) + '" data-text="' +
       esc(plain(p.name + ' ' + p.description + ' ' + p.category)) + '"><span class="od-dish-text"><span class="od-name">' + esc(p.name) + '</span>' +
       (p.description ? '<span class="od-desc">' + esc(p.description) + '</span>' : '') +
-      '<span class="od-price">' + priceFrom(p) + '</span></span>' +
+      (gone ? '<span class="od-tag">Agotado</span>' : '<span class="od-price">' + priceFrom(p) + '</span>') + '</span>' +
       (p.image ? '<img src="' + esc(p.imageThumb || p.image) + '" alt="" width="104" height="104" loading="lazy" decoding="async">' : '') +
-      '<span class="od-ic od-plus" aria-hidden="true">' + icon('plus') + '</span></button></li>';
+      (gone ? '' : '<span class="od-ic od-plus" aria-hidden="true">' + icon('plus') + '</span>') + '</button></li>';
   }
   function offerCards() {
-    return (cart.config().offers || []).filter(function (o) { return o.tiers; }).map(function (o) {
+    return (cart.config().offers || []).filter(function (o) { return o.tiers && offerDishes(o).length; }).map(function (o) {
       var promo = promos.filter(function (p) { return p.itemId === o.id; })[0] || {};
       return { offer: o, image: promo.image, thumb: promo.imageThumb || promo.image, alt: promo.imageAlt };
+    });
+  }
+  // The pizzas that can be chosen for it, without the ones that have run out.
+  function offerDishes(o) {
+    return cart.items().filter(function (p) {
+      return cart.isOrderable(p) && o.tiers.indexOf(cart.tierOf(p)) !== -1 && !cart.isSoldOut(p) && !cart.sizeOut(p, { id: o.sizeId });
     });
   }
   function offerName(o) { return o.label.replace(/ (a|por) \d+([.,]\d+)? €$/, ''); }
@@ -225,8 +233,8 @@
   }
   function openDish(id, opts) {
     var item = cart.getItem(id);
-    if (!item || !cart.isOrderable(item)) return;
     opts = opts || {};
+    if (!item || !cart.isOrderable(item) || (opts.at == null && cart.isSoldOut(item))) return;
     var line = opts.at != null ? cart.lines()[opts.at] : { qty: 1, modifierIds: [] };
     var sizes = cart.sizesOf(item);
     dish = {
@@ -236,8 +244,11 @@
     // Nothing is chosen for the customer: the kitchen would cook it.
     cart.groupsOf(item).forEach(function (g) {
       dish.chosen[g.gid] = g.group.options.map(function (o) { return o.id; })
-        .filter(function (oid) { return (line.modifierIds || []).indexOf(oid) !== -1; });
+        .filter(function (oid) { return (line.modifierIds || []).indexOf(oid) !== -1 && !cart.optionOut(oid); });
     });
+    // Editing something that has run out since: it has to be chosen again.
+    if (dish.sizeId && cart.sizeOut(item, { id: dish.sizeId })) dish.sizeId = null;
+    if (dish.halfId && cart.optionOut(dish.halfId)) dish.halfId = '';
     drawDish();
     open('od-product');
   }
@@ -246,7 +257,9 @@
     return { need: '<span class="od-tag">Elige 1</span>', done: '<span class="od-tag od-tag--ok">Hecho</span>', free: '<span class="od-tag od-tag--free">Opcional</span>' }[kind];
   }
   function optionHtml(type, name, value, label, price, on, small) {
-    return '<label class="od-opt"><input type="' + type + '" name="' + esc(name) + '" value="' + esc(value) + '"' + (on ? ' checked' : '') +
+    var gone = value && cart.optionOut(value);
+    if (gone) { small = 'Agotado'; on = false; }
+    return '<label class="od-opt' + (gone ? ' is-out' : '') + '"><input type="' + type + '" name="' + esc(name) + '" value="' + esc(value) + '"' + (on ? ' checked' : '') + (gone ? ' disabled data-out' : '') +
       '><span>' + esc(label) + (small ? '<small>' + small + '</small>' : '') + '</span>' + (price ? '<b>+' + euros(price) + '</b>' : '') + '</label>';
   }
   function sizeName(label) {
@@ -259,14 +272,16 @@
     var tier = cart.tierOf(item);
     return '<fieldset class="od-sec" data-gid="size"><legend>Tamaño</legend>' + tag(dish.sizeId ? 'done' : 'need') +
       '<div class="' + (tier ? 'od-sizes' : 'od-list') + '">' + sizes.map(function (s, i) {
-        var on = s.id === dish.sizeId ? ' checked' : '';
+        var gone = cart.sizeOut(item, s);
+        var on = gone ? ' disabled' : s.id === dish.sizeId ? ' checked' : '';
+        var cls = gone ? ' is-out' : '';
         var input = '<input type="radio" name="size" value="' + esc(s.id) + '"' + on + '>';
-        if (!tier) return '<label class="od-opt">' + input + '<span>' + esc(s.label) + '</span><b>' + euros(s.price) + '</b></label>';
+        if (!tier) return '<label class="od-opt' + cls + '">' + input + '<span>' + esc(s.label) + (gone ? '<small>Agotado</small>' : '') + '</span><b>' + euros(s.price) + '</b></label>';
         var n = sizeName(s.label);
         var atShop = cart.pickupPrice(item, s);
-        return '<label class="od-size">' + input + '<i style="--n:' + i + '" aria-hidden="true"></i><b>' + esc(n.name) + '</b><small>' + esc(n.cm) +
-          (n.people ? '<br>' + esc(n.people) : '') + '</small><strong>' + euros(s.price) + '</strong>' +
-          (atShop ? '<em>' + euros(atShop) + ' si lo recoges tú</em>' : '') + '</label>';
+        return '<label class="od-size' + cls + '">' + input + '<i style="--n:' + i + '" aria-hidden="true"></i><b>' + esc(n.name) + '</b><small>' + esc(n.cm) +
+          (n.people ? '<br>' + esc(n.people) : '') + '</small><strong>' + (gone ? 'Agotado' : euros(s.price)) + '</strong>' +
+          (atShop && !gone ? '<em>' + euros(atShop) + ' si lo recoges tú</em>' : '') + '</label>';
       }).join('') + '</div><p class="od-err" hidden></p></fieldset>';
   }
   function groupHtml(g) {
@@ -292,7 +307,7 @@
   function halfHtml() {
     return '<div class="od-half" id="od-half"' + (chosenIds().indexOf('mitad') === -1 ? ' hidden' : '') + '><label for="od-half-sel">¿Qué pizza va en la otra mitad?</label>' +
       '<select id="od-half-sel"><option value="">Elige una pizza</option>' + cart.items().filter(function (p) {
-        return p.id !== dish.item.id && cart.isOrderable(p) && cart.canBeHalved(p);
+        return p.id !== dish.item.id && cart.isOrderable(p) && cart.canBeHalved(p) && !cart.optionOut(p.id);
       }).map(function (p) {
         return '<option value="' + esc(p.id) + '"' + (p.id === dish.halfId ? ' selected' : '') + '>' + esc(p.name) + '</option>';
       }).join('') + '</select></div>';
@@ -351,7 +366,7 @@
     var inputs = all('.od-list input', box);
     dish.chosen[gid] = inputs.filter(function (i) { return i.checked && i.value; }).map(function (i) { return i.value; });
     var full = g.group.maxSelect > 1 && dish.chosen[gid].length >= g.group.maxSelect;
-    inputs.forEach(function (i) { if (i.type === 'checkbox') i.disabled = full && !i.checked; });
+    inputs.forEach(function (i) { if (i.type === 'checkbox') i.disabled = i.hasAttribute('data-out') || (full && !i.checked); });
     if (g.group.required) setTag(box, dish.chosen[gid].length ? 'done' : 'need');
     // Questions that depend on this answer appear or go, with what they had.
     cart.groupsOf(dish.item).forEach(function (other) {
@@ -420,7 +435,7 @@
     var o = deal.offer;
     var card = offerCards().filter(function (c) { return c.offer.id === o.id; })[0];
     var left = o.count - deal.picks.length;
-    var dishes = cart.items().filter(function (p) { return cart.isOrderable(p) && o.tiers.indexOf(cart.tierOf(p)) !== -1; });
+    var dishes = offerDishes(o);
     var limits = Object.keys(o.max || {}).map(function (t) {
       return 'Como máximo ' + o.max[t] + ' de ' + tierName(t).replace(/^Pizzas /, '').toLowerCase() + '.';
     }).join(' ');
@@ -502,7 +517,7 @@
     (cart.config().suggestions || []).forEach(function (id) {
       if (!qty(function (l) { return l.itemId === id; })) out.push({ item: cart.getItem(id) });
     });
-    return out.filter(function (s) { return s.item && cart.isOrderable(s.item); }).slice(0, 2);
+    return out.filter(function (s) { return s.item && cart.isOrderable(s.item) && !cart.isSoldOut(s.item); }).slice(0, 2);
   }
   function suggestionsHtml() {
     var list = suggestions();
@@ -521,7 +536,7 @@
     var atShop = cart.mode() === 'delivery' && cart.saved('pickup') > cart.saved() ? cart.total('pickup') : 0;
     return '<dl class="od-sums">' + (off.length || fee ? row('Productos', euros(cart.subtotal())) : '') + off.map(function (d) {
       return row('Oferta: ' + esc(d.label), '−' + euros(d.cents / 100), 'od-sums-off');
-    }).join('') + (fee ? row('Envío', euros(fee)) : '') + (atShop ? row('Si lo recoges tú', euros(atShop), 'od-sums-off') : '') + '</dl>';
+    }).join('') + (fee ? row(cart.terms().from.fee ? 'Envío, desde' : 'Envío', euros(fee)) : '') + (atShop ? row('Si lo recoges tú', euros(atShop), 'od-sums-off') : '') + '</dl>';
   };
   function cartHtml() {
     if (!cart.lines().length) return '<p class="od-empty">Aún no has elegido nada. Toca un plato de la carta para añadirlo.</p>';
@@ -628,19 +643,43 @@
     var text = cfg.open ? (status && status.open ? status.text : 'Abierto ahora') : (status && !status.open ? status.text : 'Cerrado ahora');
     $('od-open').textContent = text;
     $('od-open').classList.toggle('is-open', !!cfg.open);
-    $('od-closed').hidden = cfg.open && !cfg.tillMissing;
+    var pause = cfg.open && cfg.pause;
+    $('od-closed').hidden = cfg.open && !cfg.tillMissing && !pause;
     $('od-closed').textContent = !cfg.open ? 'Ahora estamos cerrados. ' + (status && !status.open ? status.text + '. ' : '') + 'Mientras, puedes mirar la carta.'
+      : pause ? 'Hemos parado los pedidos por la web ' + (pause.until ? 'hasta las ' + new Date(pause.until).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : 'por hoy') + '. Si tienes prisa, llámanos al ' + VV.phone + '.'
       : 'Ahora mismo no podemos recibir pedidos por la web. Llámanos al ' + VV.phone + '.';
   }
   function getJson(name) {
-    return fetch('/api/' + name).then(function (r) { if (!r.ok) throw new Error(name); return r.json(); });
+    // Frozen next to the page, except what only the orders server knows.
+    var url = name === 'ordering/config' ? VV.ordersApi + name : '/api/' + name + (window.VV_STATIC ? '.json' : '');
+    return fetch(url, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(name); return r.json(); });
   }
+  // The shop may pause or run out of something while the page is open.
+  var LIVE_MS = 60000;
+  var live = '';
+  var liveAt = Date.now();
+  function liveOf(cfg) { return JSON.stringify([cfg.open, cfg.pause, cfg.soldOut, cfg.tillMissing, cfg.wait, cfg.delivery]); }
+  VV.reload = function () {
+    liveAt = Date.now();
+    return getJson('ordering/config').then(function (cfg) {
+      if (liveOf(cfg) === live) return;
+      live = liveOf(cfg);
+      cart.update(cfg);
+      drawOpen();
+      drawMenu();
+    }).catch(function () { /* offline: what is on screen stays */ });
+  };
+  function keepLive() { if (!document.hidden && Date.now() - liveAt >= LIVE_MS) VV.reload(); }
+
   Promise.all([getJson('ordering/config'), getJson('menu'), getJson('site'), getJson('offers').catch(function () { return {}; })]).then(function (r) {
     VV.phone = r[2].phone || document.querySelector('.js-phone').textContent;
     VV.address = r[2].address || document.querySelector('.js-address').textContent;
     promos = r[3].items || [];
     if (r[0].testMode) document.body.insertAdjacentHTML('afterbegin', '<p class="test-mode">Web de prueba: los pedidos no son reales</p>');
+    live = liveOf(r[0]);
     cart.start(r[0], r[1]);
+    setInterval(keepLive, 15000);
+    document.addEventListener('visibilitychange', keepLive);
     drawOpen();
     drawMenu();
     var redraw = function () { drawMode(); drawCart(); drawBar(); VV.checkout.refresh(); };

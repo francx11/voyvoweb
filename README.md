@@ -66,6 +66,7 @@ public/assets/gallery/ Fotos subidas (optimizadas a WebP)
 public/assets/ofertas/ Fotos de las ofertas · assets/especial/ foto de la pizza del mes
 data/*.json            Contenido editable (carta, config, pizza del mes, ofertas, galería)
 data/auth.json         Hash de contraseña (gitignored, se autogenera)
+cloudflare/            Worker que recibe los pedidos online (docs/pedidos-cloudflare.md)
 docs/                  Análisis de competencia, stack y plan de despliegue
 scripts/backup.mjs     Backup de datos y galería
 ```
@@ -95,7 +96,8 @@ El flag tiene prioridad sobre el interruptor "Pedidos online activados" del pane
 siendo el interruptor del día a día (cerrar pedidos puntualmente), y `ORDERING_ENABLED` el de la
 fase del proyecto. Las tarifas, extras y horarios se pueden preparar con la función apagada.
 
-Para encenderlo: `ORDERING_ENABLED=true` en `.env` y un hosting con backend (no GitHub Pages). Se paga
+En local se enciende con `ORDERING_ENABLED=true` en `.env`. En producción los recibe un Worker de Cloudflare y la web
+sigue en GitHub Pages: [docs/pedidos-cloudflare.md](docs/pedidos-cloudflare.md). Se paga
 en la puerta; el pago con tarjeta en la web sigue apagado (`ORDERING_ONLINE_PAYMENT`).
 
 ### La página de pedir

@@ -103,3 +103,27 @@ test('suggestions and offer buttons point to things that can be ordered', () => 
     assert.ok(dish && dish.active !== false && !dish.addOn, id);
   }
 });
+
+test('an extra that is also on the menu costs what the menu says', () => {
+  const dearer = menu.map((p) => {
+    if (p.id === 'extra-bordes-de-queso') return { ...p, price: 2.5 };
+    if (p.id !== 'extra-mitad-y-mitad') return p;
+    const sizes = p.pricing.sizes.map((s) => ({ ...s, price: s.price + 1 }));
+    return { ...p, pricing: { ...p.pricing, sizes } };
+  });
+  const cost = (list, group, id) =>
+    resolveGroups(modifierGroups, list)[group].options.find((o) => o.id === id).price;
+  assert.equal(cost(dearer, 'pizza-borde', 'borde-queso'), 2.5);
+  assert.equal(cost(dearer, 'pizza-mitad-gourmet', 'mitad'), 3);
+  assert.equal(cost([], 'pizza-borde', 'borde-queso'), 2); // off the menu: its own
+  // Every link leads to a dish with a price, and today they agree.
+  for (const [gid, group] of Object.entries(modifierGroups)) {
+    for (const o of group.options.filter((x) => x.priceFrom)) {
+      assert.equal(cost(menu, gid, o.id), o.price, o.id);
+      assert.ok(
+        menu.some((p) => p.id === o.priceFrom.split(':')[0]),
+        o.priceFrom
+      );
+    }
+  }
+});

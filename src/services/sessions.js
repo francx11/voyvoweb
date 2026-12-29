@@ -6,6 +6,8 @@ const { PROD, SESSION_TTL, SESSION_COOKIE } = require('../config');
 const sessions = new Map(); // token → expiresAt
 
 function createSession() {
+  const now = Date.now();
+  for (const [t, exp] of sessions) if (now > exp) sessions.delete(t);
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, Date.now() + SESSION_TTL);
   return token;
@@ -24,14 +26,6 @@ function isSessionValid(token) {
 function destroySession(token) {
   sessions.delete(token);
 }
-
-setInterval(
-  () => {
-    const now = Date.now();
-    for (const [t, exp] of sessions) if (now > exp) sessions.delete(t);
-  },
-  10 * 60 * 1000
-).unref();
 
 function getCookie(req, name) {
   const raw = req.headers.cookie || '';

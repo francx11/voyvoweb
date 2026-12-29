@@ -1,0 +1,5 @@
+# Dependencias que pueden ejecutar código al instalarse. esbuild y workerd (los trae wrangler)
+# funcionan sin hacerlo.
+allowBuilds:
+  esbuild: false
+  workerd: false

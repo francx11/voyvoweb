@@ -10,6 +10,7 @@ const { priceOrder } = require('../services/order-pricing');
 const { isOpenNow, madridParts } = require('../services/ordering-schedule');
 const orders = require('../services/orders-store');
 const guard = require('../services/order-guard');
+const online = require('../services/online-state');
 const orderLimiter = require('../services/order-limiter');
 const botCheck = require('../services/bot-check');
 const stripeClient = require('../services/stripe-client');
@@ -80,6 +81,9 @@ function cashWithOf(body, total) {
 function refuse(kind) {
   const phone = (readJSON('config.json', {}).site || {}).phone;
   const call = phone ? `Llámanos al ${phone}` : 'Llámanos por teléfono';
+  if (kind === 'paused') {
+    return bad(503, `Hemos parado un rato los pedidos por la web. ${call} y te atendemos`);
+  }
   if (kind === 'no_till') {
     return bad(503, `Ahora mismo no podemos recibir pedidos por la web. ${call} y te atendemos`);
   }
@@ -142,6 +146,7 @@ router.post('/', async (req, res, next) => {
       throw bad(422, 'Ahora mismo estamos cerrados. Consulta el horario de pedidos');
     }
 
+    if (online.pause()) throw refuse('paused');
     if (tillPresence.isMissing()) throw refuse('no_till');
 
     const paymentMethod = req.body.paymentMethod === 'stripe' ? 'stripe' : 'on_receipt';
@@ -151,7 +156,13 @@ router.post('/', async (req, res, next) => {
 
     const zones = (ordering.delivery && ordering.delivery.zones) || [];
     const { customer, fulfillment } = sanitizeCustomer(req.body, zones);
-    const pricing = priceOrder(req.body.items, fulfillment.type);
+    const pricing = priceOrder(req.body.items, fulfillment.type, fulfillment.zone);
+    // Nobody is charged a total they have not seen: prices may have changed while
+    // the page was open.
+    const shown = req.body.total;
+    if (typeof shown === 'number' && Math.abs(shown - pricing.total) > 0.005) {
+      throw bad(422, 'Los precios han cambiado. Recarga la página para ver el total de ahora');
+    }
 
     orderLimiter.register(req.ip);
     if (!botCheck.isSolved(req.body.proof)) {
@@ -169,7 +180,8 @@ router.post('/', async (req, res, next) => {
               // Hidden field no person can see or fill (checkout.js).
               looksAutomated: Boolean(req.body.website),
             },
-            orders.listOrders()
+            orders.listOrders(),
+            orders.history()
           );
     if (review.refuse) throw refuse(review.refuse);
 

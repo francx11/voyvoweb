@@ -6,13 +6,21 @@
 // It does not prove there is a person behind: it goes with the per-visitor cap,
 // the cap of waiting orders and the shop accepting each order by hand.
 const crypto = require('crypto');
-const { ORDER_POW_BITS, ORDER_POW_TTL } = require('../config');
+const { BOT_FILE, ORDER_POW_BITS, ORDER_POW_TTL } = require('../config');
+const { readJSON, writeJSON } = require('../lib/json-store');
 
-// Per process: after a restart old challenges fail and the page asks for another.
-const secret = crypto.randomBytes(32);
-const spent = new Map(); // challenge → when it expires
+// Saved, so a restart neither spoils the work of who is ordering nor lets a
+// challenge be used twice. { secret, spent: { challenge: when it expires } }
+function load() {
+  const db = readJSON(BOT_FILE, null);
+  if (db && db.secret) return db;
+  const made = { secret: crypto.randomBytes(32).toString('hex'), spent: {} };
+  writeJSON(BOT_FILE, made);
+  return made;
+}
 
-const sign = (payload) => crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+const sign = (payload) =>
+  crypto.createHmac('sha256', load().secret).update(payload).digest('base64url');
 // Compared through another HMAC so both sides always have the same length.
 const same = (a, b) => crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -38,7 +46,7 @@ function isSolved(proof) {
   const [expires, random, signature, extra] = challenge.split('.');
   if (!signature || extra !== undefined) return false;
   if (!same(sign(signature), sign(sign(`${expires}.${random}`)))) return false;
-  if (Number(expires) < Date.now() || spent.has(challenge)) return false;
+  if (Number(expires) < Date.now() || load().spent[challenge]) return false;
   const hash = crypto.createHash('sha256').update(`${challenge}:${nonce}`).digest();
   return leadingZeroBits(hash) >= ORDER_POW_BITS;
 }
@@ -46,9 +54,10 @@ function isSolved(proof) {
 // One challenge, one order. Called only once the order is going to be stored, so
 // a customer who has to fix something does not lose the work done.
 function spend({ challenge }) {
-  const now = Date.now();
-  for (const [key, expires] of spent) if (expires < now) spent.delete(key);
-  spent.set(challenge, Number(challenge.split('.')[0]));
+  const { secret, spent } = load();
+  const left = Object.entries(spent).filter(([, expires]) => expires >= Date.now());
+  left.push([challenge, Number(challenge.split('.')[0])]);
+  writeJSON(BOT_FILE, { secret, spent: Object.fromEntries(left) });
 }
 
 module.exports = { issue, isSolved, spend };

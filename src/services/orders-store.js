@@ -6,14 +6,18 @@ const crypto = require('crypto');
 const {
   ORDERS_FILE,
   ORDER_CONFIRM_TTL,
+  ORDER_CONTACT_DAYS,
   ORDER_PENDING_TTL,
   ORDER_RETENTION_DAYS,
 } = require('../config');
 const { readJSON, writeJSON } = require('../lib/json-store');
 const { madridParts } = require('./ordering-schedule');
+const { addressKey, phoneKey } = require('./customer-keys');
+
+const DAY = 24 * 60 * 60 * 1000;
 
 // A fresh object every time: createOrder mutates what load() returns.
-const empty = () => ({ seq: 0, orders: [] });
+const empty = () => ({ seq: 0, orders: [], history: [] });
 
 // status → statuses it may move to. Forward jumps are allowed on purpose so
 // staff can go confirmed→ready without clicking through every step.
@@ -48,8 +52,10 @@ function load() {
   return db && Array.isArray(db.orders) ? db : empty();
 }
 
-// Expire stale unpaid or unanswered orders and drop ancient history. Mutates db;
-// returns true when something changed and the file needs rewriting.
+// Expire stale unpaid or unanswered orders and delete old ones. Of a delivered
+// order only `history` is left, { phone, address, at } hashed: enough to know that
+// the next one is not the first. Mutates db; returns true when something changed
+// and the file needs rewriting.
 function maintain(db, now = Date.now()) {
   let dirty = false;
   for (const order of db.orders) {
@@ -60,10 +66,23 @@ function maintain(db, now = Date.now()) {
       dirty = true;
     }
   }
-  const cutoff = now - ORDER_RETENTION_DAYS * 24 * 60 * 60 * 1000;
-  const kept = db.orders.filter((o) => Date.parse(o.createdAt) > cutoff);
-  if (kept.length !== db.orders.length) {
-    db.orders = kept;
+  const isOld = (o) => now - Date.parse(o.createdAt) > ORDER_CONTACT_DAYS * DAY;
+  const old = db.orders.filter(isOld);
+  const history = (db.history || []).filter(
+    (h) => now - Date.parse(h.at) < ORDER_RETENTION_DAYS * DAY
+  );
+  if (old.length || history.length !== (db.history || []).length) {
+    for (const o of old) {
+      if (o.status !== 'delivered') continue;
+      const { address } = o.fulfillment;
+      history.push({
+        phone: phoneKey(o.customer.phone),
+        address: address ? addressKey(address) : null,
+        at: o.createdAt,
+      });
+    }
+    db.orders = db.orders.filter((o) => !isOld(o));
+    db.history = history;
     dirty = true;
   }
   return dirty;
@@ -168,8 +187,12 @@ function listOrders({ status, date } = {}) {
   return orders.slice().reverse(); // newest first
 }
 
+// Customers of orders already deleted.
+const history = () => load().history || [];
+
 module.exports = {
   createOrder,
+  history,
   findByRequestKey,
   getOrder,
   updateOrder,

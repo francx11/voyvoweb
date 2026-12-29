@@ -72,12 +72,14 @@
         {
           "id": "masa-extrafina",
           "label": "Masa extrafina",
-          "price": 1
+          "price": 1,
+          "priceFrom": "extra-masa-extrafina"
         },
         {
           "id": "doble-masa",
           "label": "Doble de masa",
-          "price": 2
+          "price": 2,
+          "priceFrom": "extra-doble-de-masa"
         }
       ]
     },
@@ -90,17 +92,20 @@
         {
           "id": "borde-queso",
           "label": "Borde de queso",
-          "price": 2
+          "price": 2,
+          "priceFrom": "extra-bordes-de-queso"
         },
         {
           "id": "borde-cheddar",
           "label": "Borde de cheddar",
-          "price": 3
+          "price": 3,
+          "priceFrom": "extra-bordes-de-cheddar-o-roquefort"
         },
         {
           "id": "borde-roquefort",
           "label": "Borde de roquefort",
-          "price": 3
+          "price": 3,
+          "priceFrom": "extra-bordes-de-cheddar-o-roquefort"
         }
       ]
     },
@@ -112,7 +117,8 @@
         {
           "id": "mitad",
           "label": "Quiero otra pizza en la mitad",
-          "price": 1
+          "price": 1,
+          "priceFrom": "extra-mitad-y-mitad:clasica"
         }
       ]
     },
@@ -124,7 +130,8 @@
         {
           "id": "mitad",
           "label": "Quiero otra pizza en la mitad",
-          "price": 1.5
+          "price": 1.5,
+          "priceFrom": "extra-mitad-y-mitad:especial"
         }
       ]
     },
@@ -136,7 +143,8 @@
         {
           "id": "mitad",
           "label": "Quiero otra pizza en la mitad",
-          "price": 2
+          "price": 2,
+          "priceFrom": "extra-mitad-y-mitad:gourmet"
         }
       ]
     },
@@ -148,7 +156,8 @@
         {
           "id": "gratina-taco",
           "label": "Gratina tu taco",
-          "price": 2
+          "price": 2,
+          "priceFrom": "extra-gratina-tu-taco"
         }
       ]
     },
@@ -498,7 +507,7 @@
   },
   "holidayDates": [],
   "closedDates": [],
-  "forceOpen": true,
+  "forceOpen": false,
   "suggestions": [
     "pic-pizza-de-ajo",
     "pic-croquetas-jamon-serrano",
