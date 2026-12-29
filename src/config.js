@@ -84,7 +84,7 @@ module.exports = {
   ORDER_MAX_FAILS: 10, // orders per IP per window
   ORDER_WINDOW: 15 * 60 * 1000,
   ORDER_MAX_WAITING: Number(process.env.ORDER_MAX_WAITING) || 15, // unanswered orders at once; beyond this it is a flood, not a busy night
-  ORDER_POW_BITS: Number(process.env.ORDER_POW_BITS) || 18, // work per order (bot-check.js)
+  ORDER_POW_BITS: Number(process.env.ORDER_POW_BITS) || 17, // work per order (bot-check.js)
   ORDER_POW_TTL: 60 * 60 * 1000,
   PLACES_MAX: 60, // address lookups per visitor in ORDER_WINDOW: each one costs money
   // Fake-order control (src/services/order-guard.js)

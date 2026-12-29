@@ -597,17 +597,18 @@
   function sha256(text) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)); }
 
   // Finds the number the server asks for (src/services/bot-check.js). In small
-  // batches, so typing stays smooth meanwhile.
+  // batches, so typing stays smooth meanwhile. No timers between them: browsers
+  // slow timers down, a lot in a background tab.
   function solveChallenge(c) {
     var next = 0;
     function solves(buffer) { return new DataView(buffer).getUint32(0) >>> (32 - c.bits) === 0; }
     function batch() {
       var first = next;
       var jobs = [];
-      for (; next < first + 300; next++) jobs.push(sha256(c.challenge + ':' + next));
+      for (; next < first + 500; next++) jobs.push(sha256(c.challenge + ':' + next));
       return Promise.all(jobs).then(function (hashes) {
         for (var i = 0; i < hashes.length; i++) if (solves(hashes[i])) return { challenge: c.challenge, nonce: first + i };
-        return new Promise(function (resolve) { setTimeout(resolve, 0); }).then(batch);
+        return batch();
       });
     }
     return batch();
