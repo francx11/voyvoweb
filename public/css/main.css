@@ -1522,6 +1522,13 @@ body.has-cart .call-bar, body:has(.order-page) .call-bar { display: none; }
   padding: 0 0 0.5rem;
 }
 .cart-modal-invalid legend, .field.cart-modal-invalid label { color: var(--tomato); }
+.cart-modal-mods[hidden] { display: none; }
+.cart-modal-offer { padding: 0.9rem 1rem 0.2rem; border: 2px solid var(--tomato-btn); border-radius: 14px; }
+.cart-modal-offer legend { float: left; width: 100%; padding-bottom: 0; }
+.cart-modal-offer .cart-radio { clear: both; border-bottom: 0; }
+.cart-modal-pick { font-size: 0.95rem; color: var(--ink-soft); }
+.cart-modal-invalid .cart-modal-pick { color: var(--tomato); font-weight: 700; }
+.cart-radio small { display: block; font-size: 0.82rem; font-weight: 400; color: var(--ink-soft); }
 .cart-radio {
   display: flex; align-items: center; gap: 0.8rem;
   min-height: 52px; cursor: pointer; border-bottom: 2px dotted var(--line-strong);

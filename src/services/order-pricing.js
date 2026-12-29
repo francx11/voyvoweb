@@ -5,6 +5,7 @@
 const { ORDERING_FILE, ORDER_MAX_QTY, ORDER_MAX_ITEMS } = require('../config');
 const { readJSON } = require('../lib/json-store');
 const { cleanText } = require('../lib/clean-text');
+const { resolveGroups } = require('./modifier-groups');
 
 const MENU_FILE = 'menu.json';
 
@@ -45,6 +46,7 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
   if (!Number.isInteger(qty) || qty < 1 || qty > ORDER_MAX_QTY) {
     reject(`Cantidad inválida para "${item.name}"`);
   }
+  if (item.addOn) reject(`"${item.name}" se elige dentro de su plato, no suelto`);
   if (item.fulfillment === 'pickup_only' && fulfillmentType !== 'pickup') {
     reject(`"${item.name}" solo está disponible para recoger`);
   }
@@ -75,6 +77,13 @@ function priceLine(raw, item, ordering, fulfillmentType, menuById) {
     .filter((g) => g.group);
   const requestedIds = Array.isArray(raw.modifierIds) ? raw.modifierIds.map(String) : [];
   if (requestedIds.length > 10) reject(`Demasiados extras para "${item.name}"`);
+  // An option can open another question: the menu of a taco asks for the drink.
+  for (const { group } of [...allowedGroups]) {
+    for (const o of group.options) {
+      const asked = o.asks && requestedIds.includes(o.id) && ordering.modifierGroups[o.asks];
+      if (asked) allowedGroups.push({ gid: o.asks, group: asked });
+    }
+  }
   const seen = new Set();
   const modifiers = [];
   for (const id of requestedIds) {
@@ -144,8 +153,9 @@ function priceOrder(rawItems, fulfillmentType) {
   if (!Array.isArray(rawItems) || rawItems.length === 0) reject('El pedido está vacío');
   if (rawItems.length > ORDER_MAX_ITEMS) reject('Demasiadas líneas en el pedido');
 
-  const ordering = readJSON(ORDERING_FILE, {});
   const menu = readJSON(MENU_FILE, []);
+  const ordering = readJSON(ORDERING_FILE, {});
+  ordering.modifierGroups = resolveGroups(ordering.modifierGroups, menu);
   const byId = new Map(menu.map((p) => [p.id, p]));
 
   const items = rawItems.map((raw) => {

@@ -55,9 +55,7 @@
     return sizes.filter(function (s) { return s.id === sizeId; })[0] || null;
   }
   function resolveModifiers(item, modifierIds) {
-    var groups = (item.modifierGroupIds || [])
-      .map(function (gid) { return (orderingConfig.modifierGroups || {})[gid]; })
-      .filter(Boolean);
+    var groups = groupsForItem(item).map(function (g) { return g.group; });
     var result = [];
     (modifierIds || []).forEach(function (id) {
       for (var i = 0; i < groups.length; i++) {
@@ -112,9 +110,16 @@
     var halfDropped = false;
     cart = cart.filter(function (line) {
       var item = getItem(line.itemId);
-      if (!item) return false;
+      if (!item || item.addOn) return false;
       var sizes = itemSizes(item);
       if (sizes && !findSize(item, line.sizeId)) return false;
+      // The dish asks for something it did not ask before, or what was chosen is gone.
+      var chosen = resolveModifiers(item, line.modifierIds);
+      if (chosen.length !== (line.modifierIds || []).length) return false;
+      var unanswered = groupsForItem(item).some(function (g) {
+        return g.group.required && isAsked(g, line.modifierIds || []) && !g.group.options.some(function (o) { return chosen.indexOf(o) !== -1; });
+      });
+      if (unanswered) return false;
       if (line.halfItemId && !getItem(line.halfItemId)) { delete line.halfItemId; halfDropped = true; }
       return true;
     });
@@ -752,10 +757,34 @@
   var modalHalfId = null; // id of the pizza chosen for the other half, if any
   var modalQty = 1;
 
+  // `when`: the option that opens the question (the menu of a taco asks for the
+  // drink). It only counts while that option is chosen.
   function groupsForItem(item) {
-    return (item.modifierGroupIds || [])
-      .map(function (gid) { return { gid: gid, group: (orderingConfig.modifierGroups || {})[gid] }; })
-      .filter(function (g) { return g.group; });
+    var all = orderingConfig.modifierGroups || {};
+    var result = [];
+    (item.modifierGroupIds || []).forEach(function (gid) {
+      if (!all[gid]) return;
+      result.push({ gid: gid, group: all[gid] });
+      all[gid].options.forEach(function (o) {
+        if (o.asks && all[o.asks]) result.push({ gid: o.asks, group: all[o.asks], when: o.id });
+      });
+    });
+    return result;
+  }
+  function isAsked(g, chosenIds) { return !g.when || chosenIds.indexOf(g.when) !== -1; }
+  function modalChosenIds() {
+    return Object.keys(modalModifiers).reduce(function (acc, gid) { return acc.concat(modalModifiers[gid]); }, []);
+  }
+  // Shows or hides the questions that depend on another answer.
+  function updateAskedGroups() {
+    groupsForItem(modalItem).forEach(function (g) {
+      if (!g.when) return;
+      var asked = isAsked(g, modalChosenIds());
+      itemBodyEl.querySelector('fieldset[data-gid="' + g.gid + '"]').hidden = !asked;
+      if (asked) return;
+      modalModifiers[g.gid] = [];
+      $$('input[name="vv-mod-' + g.gid + '"]').forEach(function (i) { i.checked = false; });
+    });
   }
 
   // "Mitad y mitad" is just a modifier option (+price); it doesn't by itself
@@ -788,7 +817,7 @@
 
   function openItemModal(itemId) {
     var item = getItem(itemId);
-    if (!item) return;
+    if (!item || item.addOn) return;
     modalItem = item;
     modalQty = 1;
     modalModifiers = {};
@@ -797,8 +826,7 @@
     modalSizeId = sizes && sizes.length ? sizes[0].id : null;
 
     groupsForItem(item).forEach(function (g) {
-      var single = g.group.required && g.group.maxSelect === 1;
-      modalModifiers[g.gid] = single && g.group.options.length ? [g.group.options[0].id] : [];
+      modalModifiers[g.gid] = []; // nothing chosen for the customer: the kitchen would cook it
     });
 
     itemTitleEl.textContent = item.name;
@@ -832,14 +860,19 @@
     }
     groupsForItem(item).forEach(function (g) {
       var single = g.group.required && g.group.maxSelect === 1;
-      html += '<fieldset class="cart-modal-mods" data-gid="' + esc(g.gid) + '">' +
-        '<legend>' + esc(g.group.label) + (g.group.required ? ' *' : '') + '</legend>' +
-        g.group.options.map(function (o, i) {
-          var checked = single && i === 0 ? ' checked' : '';
+      var offer = g.group.options.some(function (o) { return o.asks; });
+      html += '<fieldset class="cart-modal-mods' + (offer ? ' cart-modal-offer' : '') +
+        '" data-gid="' + esc(g.gid) + '"' + (g.when ? ' hidden' : '') + '>' +
+        '<legend>' + esc(g.group.label) + '</legend>' +
+        (g.group.required ? '<p class="cart-modal-pick">Elige una opción</p>' : '') +
+        g.group.options.map(function (o) {
+          var dish = getItem(o.id);
+          var allergens = dish && (dish.allergens || []).length
+            ? '<small>Alérgenos: ' + dish.allergens.map(esc).join(', ') + '</small>' : '';
           var priceLabel = o.price ? '<b>+' + formatPrice(o.price) + '</b>' : '';
           return '<label class="cart-radio"><input type="' + (single ? 'radio' : 'checkbox') + '" ' +
-            'name="vv-mod-' + esc(g.gid) + '" value="' + esc(o.id) + '"' + checked + '><span>' +
-            esc(o.label) + '</span>' + priceLabel + '</label>';
+            'name="vv-mod-' + esc(g.gid) + '" value="' + esc(o.id) + '"><span>' +
+            esc(o.label) + allergens + '</span>' + priceLabel + '</label>';
         }).join('') +
       '</fieldset>';
     });
@@ -857,7 +890,7 @@
       '<button type="button" class="cart-qty-btn" id="vv-item-qty-inc" aria-label="Más">+</button>' +
     '</div></div>';
     html += '<div class="field"><label for="vv-item-notes">Notas</label>' +
-      '<textarea id="vv-item-notes" maxlength="200" placeholder="ej.: sin cebolla, sabor del refresco…"></textarea></div>';
+      '<textarea id="vv-item-notes" maxlength="200" placeholder="ej.: sin cebolla"></textarea></div>';
     return html;
   }
 
@@ -897,6 +930,7 @@
     }
     var fs = itemBodyEl.querySelector('fieldset[data-gid="' + g.gid + '"]');
     if (fs) fs.classList.remove('cart-modal-invalid');
+    updateAskedGroups();
     updateHalfFieldVisibility();
     updateItemModalPrice();
   }
@@ -911,9 +945,7 @@
   function updateItemModalPrice() {
     if (!modalItem) return;
     var unit = lineUnitPrice(modalItem, modalSizeId);
-    var allSelectedIds = Object.keys(modalModifiers).reduce(function (acc, gid) {
-      return acc.concat(modalModifiers[gid]);
-    }, []);
+    var allSelectedIds = modalChosenIds();
     var mods = resolveModifiers(modalItem, allSelectedIds);
     var modsSum = mods.reduce(function (sum, m) { return sum + Number(m.price); }, 0);
     itemPriceEl.textContent = formatPrice(round2((unit + modsSum) * modalQty));
@@ -929,7 +961,7 @@
   function onAddItemToCart() {
     if (!modalItem) return;
     var invalidGroup = groupsForItem(modalItem).filter(function (g) {
-      return g.group.required && (modalModifiers[g.gid] || []).length === 0;
+      return g.group.required && isAsked(g, modalChosenIds()) && (modalModifiers[g.gid] || []).length === 0;
     })[0];
     if (invalidGroup) {
       var fs = itemBodyEl.querySelector('fieldset[data-gid="' + invalidGroup.gid + '"]');
@@ -942,9 +974,7 @@
       halfField.scrollIntoView({ block: 'center' });
       return;
     }
-    var allSelectedIds = Object.keys(modalModifiers).reduce(function (acc, gid) {
-      return acc.concat(modalModifiers[gid]);
-    }, []);
+    var allSelectedIds = modalChosenIds();
     var notesEl = $('#vv-item-notes');
     var line = {
       itemId: modalItem.id,

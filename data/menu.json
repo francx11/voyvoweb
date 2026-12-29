@@ -1699,7 +1699,10 @@
       "sésamo",
       "sulfitos"
     ],
-    "active": true
+    "active": true,
+    "modifierGroupIds": [
+      "taco-menu"
+    ]
   },
   {
     "id": "taco-frances-kebab",
@@ -1719,7 +1722,10 @@
       "apio",
       "mostaza"
     ],
-    "active": true
+    "active": true,
+    "modifierGroupIds": [
+      "taco-menu"
+    ]
   },
   {
     "id": "taco-frances-burger",
@@ -1742,7 +1748,10 @@
       "sésamo",
       "sulfitos"
     ],
-    "active": true
+    "active": true,
+    "modifierGroupIds": [
+      "taco-menu"
+    ]
   },
   {
     "id": "taco-frances-royal",
@@ -1766,7 +1775,10 @@
     "active": true,
     "image": "/assets/menu/taco-frances-royal-f21-20261119075517-960.webp",
     "imageThumb": "/assets/menu/taco-frances-royal-f21-20261119075517-240.webp",
-    "imageAlt": "Tortilla trigo, patatas fritas, salsa gaucha, salsa barbacoa, fingers de pollo y mozzarella"
+    "imageAlt": "Tortilla trigo, patatas fritas, salsa gaucha, salsa barbacoa, fingers de pollo y mozzarella",
+    "modifierGroupIds": [
+      "taco-menu"
+    ]
   },
   {
     "id": "campero-kebab",
@@ -2117,7 +2129,10 @@
       "mostaza",
       "moluscos"
     ],
-    "active": true
+    "active": true,
+    "modifierGroupIds": [
+      "salsa"
+    ]
   },
   {
     "id": "combo-fingers-de-pollo-5-unidades-patatas-salsa",
@@ -2135,7 +2150,10 @@
       "soja",
       "mostaza"
     ],
-    "active": true
+    "active": true,
+    "modifierGroupIds": [
+      "salsa"
+    ]
   },
   {
     "id": "combo-alitas-7-unidades-patatas-salsa",
@@ -2152,7 +2170,10 @@
       "lácteos",
       "sulfitos"
     ],
-    "active": true
+    "active": true,
+    "modifierGroupIds": [
+      "salsa"
+    ]
   },
   {
     "id": "combo-grande-normal-bebida",
@@ -2165,7 +2186,11 @@
     "price": 6.9,
     "allergens": [],
     "traces": [],
-    "active": true
+    "active": true,
+    "modifierGroupIds": [
+      "gratinado-normal",
+      "bebida-lata"
+    ]
   },
   {
     "id": "combo-grande-especial-bebida",
@@ -2178,20 +2203,25 @@
     "price": 7.5,
     "allergens": [],
     "traces": [],
-    "active": true
+    "active": true,
+    "modifierGroupIds": [
+      "gratinado-especial",
+      "bebida-lata"
+    ]
   },
   {
     "id": "combo-hazlo-menu-patatas-bebida",
     "emoji": "🍱",
     "name": "Taco: hazlo menú (patatas + bebida)",
-    "description": "Patatas y bebida a elegir.",
+    "description": "Patatas y una lata a elegir. Se añade al pedir tu taco.",
     "tag": "",
     "tagColor": "#C41E3A",
     "category": "Combos",
     "price": 2.5,
     "allergens": [],
     "traces": [],
-    "active": true
+    "active": true,
+    "addOn": true
   },
   {
     "id": "ensalada-casa",
@@ -2662,7 +2692,10 @@
       "mostaza",
       "sésamo"
     ],
-    "active": true
+    "active": true,
+    "modifierGroupIds": [
+      "pizza-infantil"
+    ]
   },
   {
     "id": "extra-mitad-y-mitad",
@@ -2820,7 +2853,10 @@
           "price": 0.7
         }
       ]
-    }
+    },
+    "modifierGroupIds": [
+      "salsa"
+    ]
   },
   {
     "id": "oferta-familiar-clasica",

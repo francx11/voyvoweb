@@ -104,7 +104,7 @@ se contaría dos veces.
 - [ ] Protección de datos: lo pendiente está en [seguridad-pedidos.md](seguridad-pedidos.md).
 - [ ] Publicar la versión del TPV que recibe los pedidos, poner el mismo `ORDERS_TPV_TOKEN` en el servidor y
       en el TPV (Ajustes › Negocio › Pedidos de la web) y hacer un pedido de prueba con el ticket en papel.
-- [ ] La web no pregunta qué gratinado ni qué bebida en los combos: la caja lo pregunta por teléfono.
+- [ ] En las ofertas de pizzas (familiar a 10 €, a 12 € y 3 por 18 €) el cliente escribe en las notas cuáles quiere.
 
 ## Control de pedidos falsos
 

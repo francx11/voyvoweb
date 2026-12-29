@@ -5,6 +5,7 @@ const { ORDERING_FILE, ORDER_WAIT, ORDERS_TEST_MODE, FEATURES } = require('../co
 const { readJSON, writeJSON } = require('../lib/json-store');
 const requireAuth = require('../middleware/require-auth');
 const { isOpenNow, todayWindows } = require('../services/ordering-schedule');
+const { resolveGroups } = require('../services/modifier-groups');
 const stripeClient = require('../services/stripe-client');
 const tillPresence = require('../services/till-presence');
 
@@ -72,15 +73,17 @@ function sanitizeOrderingConfig(body, current) {
       const options = (Array.isArray(g.options) ? g.options : [])
         .slice(0, 12)
         .map((o, i) => ({
-          id: String(o.id || i + 1).slice(0, 24),
+          id: String(o.id || i + 1).slice(0, 60), // may be the id of a dish
           label: String(o.label || '').slice(0, 40),
           price: num(o.price, 99),
+          ...(SLUG.test(o.asks || '') ? { asks: o.asks } : {}),
         }))
         .filter((o) => o.label);
       if (!options.length) continue;
       groups[key] = {
         label: String(g.label || key).slice(0, 60),
         required: g.required === true,
+        ...(g.itemPrice === true ? { itemPrice: true } : {}),
         maxSelect: Math.min(Math.max(1, Number(g.maxSelect) || 1), 8),
         options,
       };
@@ -143,7 +146,7 @@ router.get('/config', (_req, res) => {
     closedDates: cfg.closedDates || [],
     holidayDates: cfg.holidayDates || [],
     tiers: cfg.tiers || {},
-    modifierGroups: cfg.modifierGroups || {},
+    modifierGroups: resolveGroups(cfg.modifierGroups, readJSON('menu.json', [])),
     delivery: {
       fee: (cfg.delivery && cfg.delivery.fee) || 0,
       minimum: (cfg.delivery && cfg.delivery.minimum) || 0,

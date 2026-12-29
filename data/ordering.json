@@ -158,6 +158,185 @@
           "price": 3
         }
       ]
+    },
+    "salsa": {
+      "label": "¿Qué salsa?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "salsa-barbacoa",
+          "label": "Barbacoa",
+          "price": 0
+        },
+        {
+          "id": "salsa-miel-mostaza",
+          "label": "Miel y mostaza",
+          "price": 0
+        },
+        {
+          "id": "salsa-yogurt",
+          "label": "Yogurt",
+          "price": 0
+        },
+        {
+          "id": "salsa-picante",
+          "label": "Picante",
+          "price": 0
+        },
+        {
+          "id": "salsa-cheddar",
+          "label": "Cheddar",
+          "price": 0
+        },
+        {
+          "id": "salsa-burger",
+          "label": "Burger",
+          "price": 0
+        },
+        {
+          "id": "salsa-gaucha",
+          "label": "Gaucha",
+          "price": 0
+        },
+        {
+          "id": "salsa-mayonesa",
+          "label": "Mayonesa",
+          "price": 0
+        }
+      ]
+    },
+    "bebida-lata": {
+      "label": "¿Qué bebida?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "bebida-coca-cola",
+          "label": "Coca Cola",
+          "price": 0
+        },
+        {
+          "id": "bebida-coca-cola-zero",
+          "label": "Coca Cola Zero",
+          "price": 0
+        },
+        {
+          "id": "bebida-fanta-naranja",
+          "label": "Fanta naranja",
+          "price": 0
+        },
+        {
+          "id": "bebida-aquarius-limon",
+          "label": "Aquarius limón",
+          "price": 0
+        },
+        {
+          "id": "bebida-aquarius-naranja",
+          "label": "Aquarius naranja",
+          "price": 0
+        },
+        {
+          "id": "bebida-fuze-tea-maracuya",
+          "label": "Fuze tea maracuyá",
+          "price": 0
+        },
+        {
+          "id": "bebida-cerveza-alhambra",
+          "label": "Cerveza Alhambra",
+          "price": 0
+        }
+      ]
+    },
+    "gratinado-normal": {
+      "label": "¿Qué gratinado?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "gr-benji",
+          "label": "Gratinado Benji",
+          "price": 0
+        },
+        {
+          "id": "gr-bbq",
+          "label": "Gratinado Bbq",
+          "price": 0
+        },
+        {
+          "id": "gr-4-quesos",
+          "label": "Gratinado 4 quesos",
+          "price": 0
+        },
+        {
+          "id": "gr-cheddar",
+          "label": "Gratinado Cheddar",
+          "price": 0
+        }
+      ]
+    },
+    "gratinado-especial": {
+      "label": "¿Qué gratinado?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "gr-kebab",
+          "label": "Gratinado Kebab",
+          "price": 0
+        },
+        {
+          "id": "gr-burger",
+          "label": "Gratinado Burger",
+          "price": 0
+        },
+        {
+          "id": "gr-supremo",
+          "label": "Gratinado Supremo",
+          "price": 0
+        },
+        {
+          "id": "gr-goat",
+          "label": "Gratinado Goat",
+          "price": 0
+        },
+        {
+          "id": "gr-ranchero",
+          "label": "Gratinado Ranchero",
+          "price": 0
+        }
+      ]
+    },
+    "pizza-infantil": {
+      "label": "¿Qué pizza?",
+      "required": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "infantil-margarita",
+          "label": "Margarita",
+          "price": 0
+        },
+        {
+          "id": "infantil-york",
+          "label": "York",
+          "price": 0
+        }
+      ]
+    },
+    "taco-menu": {
+      "label": "¿Lo quieres en menú?",
+      "required": false,
+      "itemPrice": true,
+      "maxSelect": 1,
+      "options": [
+        {
+          "id": "combo-hazlo-menu-patatas-bebida",
+          "label": "Taco: hazlo menú (patatas + bebida)",
+          "price": 0,
+          "asks": "bebida-lata"
+        }
+      ]
     }
   },
   "delivery": {
@@ -173,8 +352,12 @@
       "Ambroz"
     ],
     "zoneTerms": {
-      "Santa Fe": { "minimum": 8 },
-      "El Jau": { "minimum": 8 }
+      "Santa Fe": {
+        "minimum": 8
+      },
+      "El Jau": {
+        "minimum": 8
+      }
     }
   },
   "schedule": {

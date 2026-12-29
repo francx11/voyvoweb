@@ -1,0 +1,63 @@
+// The shop's real menu: every combo asks for what the kitchen needs to know.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vv-combos-'));
+const real = (name) => path.join(__dirname, '..', 'data', name);
+for (const f of ['menu.json', 'ordering.json']) fs.copyFileSync(real(f), path.join(tmp, f));
+process.env.DATA_DIR = tmp;
+const { priceOrder } = require('../src/services/order-pricing');
+const { resolveGroups } = require('../src/services/modifier-groups');
+
+const menu = JSON.parse(fs.readFileSync(real('menu.json'), 'utf8'));
+const { modifierGroups } = JSON.parse(fs.readFileSync(real('ordering.json'), 'utf8'));
+const price = (itemId, modifierIds, sizeId) =>
+  priceOrder([{ itemId, sizeId, qty: 1, modifierIds }], 'pickup');
+
+test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+test('a sauce combo cannot be ordered without saying which sauce', () => {
+  const combo = 'combo-alitas-7-unidades-patatas-salsa';
+  assert.throws(() => price(combo, []), /¿Qué salsa\?/);
+  assert.throws(() => price(combo, ['salsa-barbacoa', 'salsa-picante']), /Demasiadas/);
+  const { items, total } = price(combo, ['salsa-barbacoa']);
+  assert.equal(items[0].modifiers[0].label, 'Barbacoa');
+  assert.equal(total, 7.9);
+});
+
+test('gratin combos ask for the gratin of their kind and the can', () => {
+  assert.throws(() => price('combo-grande-normal-bebida', ['gr-bbq']), /¿Qué bebida\?/);
+  assert.throws(
+    () => price('combo-grande-normal-bebida', ['gr-goat', 'bebida-coca-cola']),
+    /no permitido/
+  );
+  assert.equal(price('combo-grande-especial-bebida', ['gr-goat', 'bebida-coca-cola']).total, 7.5);
+});
+
+test('the menu is offered with every taco, asks for the drink and is not sold alone', () => {
+  const addOn = menu.find((p) => p.id === 'combo-hazlo-menu-patatas-bebida');
+  assert.throws(() => price(addOn.id, []), /no suelto/);
+  for (const taco of menu.filter((p) => p.category === 'Tacos Franceses')) {
+    assert.equal(price(taco.id, []).total, taco.price);
+    assert.throws(() => price(taco.id, [addOn.id]), /¿Qué bebida\?/);
+    assert.throws(() => price(taco.id, ['bebida-coca-cola']), /no permitido/);
+    const { total } = price(taco.id, [addOn.id, 'bebida-coca-cola']);
+    assert.equal(total, Math.round((taco.price + addOn.price) * 100) / 100);
+  }
+});
+
+test('a dish off the menu stops being offered as an option', () => {
+  const off = menu.map((p) => (p.id === 'bebida-coca-cola' ? { ...p, active: false } : p));
+  const ids = resolveGroups(modifierGroups, off)['bebida-lata'].options.map((o) => o.id);
+  assert.ok(!ids.includes('bebida-coca-cola'));
+  assert.ok(ids.includes('bebida-coca-cola-zero'));
+});
+
+test('every group a dish uses exists', () => {
+  for (const p of menu) for (const g of p.modifierGroupIds || []) assert.ok(modifierGroups[g], g);
+  for (const g of Object.values(modifierGroups))
+    for (const o of g.options) if (o.asks) assert.ok(modifierGroups[o.asks], o.asks);
+});

@@ -169,6 +169,7 @@
   }
 
   function isOrderable(p) {
+    if (p.addOn) return false; // offered inside its dish
     var pricing = p.pricing || {};
     if (pricing.mode === 'tier') {
       var tier = orderingConfig && orderingConfig.tiers && orderingConfig.tiers[pricing.tierId];
