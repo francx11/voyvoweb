@@ -398,7 +398,10 @@ test('/carta/: «Pedir» en cada plato solo con los pedidos encendidos y si se p
   ];
   const page = (enabled) =>
     renderCarta({ domain: 'x.test', menu, ordering: { enabled, tiers: {} }, site: {} });
-  assert.deepEqual(page(true).match(/plato=[\w-]+/g), ['plato=uno']);
-  assert.ok(page(true).includes('href="/pedir/"'));
-  assert.ok(!page(false).includes('carta-item-order'));
+  assert.deepEqual(
+    [...page(true).matchAll(/od-dish" data-id="([\w-]+)/g)].map((m) => m[1]),
+    ['uno']
+  );
+  assert.ok(page(true).includes('/js/pedir.js'));
+  assert.ok(!/od-dish|pedir\.(js|css)/.test(page(false)));
 });

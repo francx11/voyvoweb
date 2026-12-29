@@ -15,6 +15,7 @@
  * navegables, porque main.css ya resuelve el tema por prefers-color-scheme.
  */
 
+import { orderMenuBody } from './order-menu.mjs';
 import { createRequire } from 'node:module';
 import { metaTags } from '../sync-theme.mjs';
 import { siteHeader, siteFooter, hoursOf } from './layout.mjs';
@@ -182,8 +183,8 @@ export function favorites(menu, ordering, site) {
   return withPhoto.sort((a, b) => rank(a) - rank(b)).slice(0, FAV_COUNT);
 }
 
-// Abre /pedir/ con ese plato u oferta ya elegido. Igual que en public/js/main.js.
-const orderHref = (id) => `/pedir/?plato=${encodeURIComponent(id)}`;
+// Abre /carta/ con ese plato u oferta ya elegido. Igual que en public/js/main.js.
+const orderHref = (id) => `/carta/?plato=${encodeURIComponent(id)}`;
 
 function priceFrom(item, tiers) {
   const sizes = sizesOf(item, tiers);
@@ -273,7 +274,7 @@ const euro = (n) => `${Number(n).toFixed(2).replace('.', ',')} €`;
 
 // Un plato con varios tamaños guarda solo el tierId (tabla compartida en
 // ordering.json) o su propio array de tamaños; el precio suelto es el resto.
-function sizesOf(item, tiers) {
+export function sizesOf(item, tiers) {
   const pricing = item.pricing || {};
   if (pricing.mode === 'tier') {
     const tier = tiers[pricing.tierId];
@@ -300,7 +301,7 @@ export function priceText(item, tiers) {
 }
 
 // Los tamaños de la tarifa compartida por todo el grupo (las pizzas), o ''.
-function tierLine(items, tiers) {
+export function tierLine(items, tiers) {
   const first = items[0] && items[0].pricing;
   if (!first || first.mode !== 'tier') return '';
   const same = items.every(
@@ -385,6 +386,9 @@ export function shell({
   ordering,
   indexable = true,
   preloadFonts = [],
+  bodyClass = '',
+  styles = [],
+  scripts = [],
 }) {
   const url = `https://${domain}${path}`;
   const robots = indexable ? 'index, follow, max-image-preview:large' : 'noindex';
@@ -433,9 +437,9 @@ ${preloadFonts
   <script>try{var t=localStorage.getItem('vv_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
   <!-- theme.css primero: define los tokens de color que main.css consume. -->
   <link rel="stylesheet" href="/css/theme.css">
-  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="/css/main.css">${styles.map((f) => `\n  <link rel="stylesheet" href="/css/${f}">`).join('')}
 </head>
-<body>
+<body${bodyClass ? ` class="${bodyClass}"` : ''}>
 
   <a class="skip-link" href="#content">Saltar al contenido</a>
 
@@ -447,7 +451,7 @@ ${body}
 
 ${siteFooter({ site, ordering, path })}
 
-  <script src="/js/ui.js" defer></script>
+  <script src="/js/ui.js" defer></script>${scripts.map((f) => `\n  <script src="/js/${f}" defer></script>`).join('')}
 
 </body>
 </html>
@@ -480,11 +484,11 @@ export function menuPhoto(item, site) {
 }
 
 // Platos que salen en /carta/ (activos y sin las promos duplicadas con los
-// pedidos apagados). Lo comparten la página y el sitemap.
+// pedidos apagados; con ellos, sin los extras, que se eligen dentro del plato). Lo comparten la página y el sitemap.
 export function cartaItems(menu, ordering) {
   const orderingOn = !!(ordering && ordering.enabled);
   return menu.filter(
-    (item) => item.active !== false && (orderingOn || item.category !== PROMO_CATEGORY)
+    (item) => item.active !== false && (orderingOn ? !item.addOn : item.category !== PROMO_CATEGORY)
   );
 }
 
@@ -607,27 +611,19 @@ ${all
 `;
 }
 
-// El botón principal de cada página: con pedidos por la web lleva a /pedir/; sin
+// El botón principal de cada página: con pedidos por la web lleva a /carta/; sin
 // ellos, al teléfono. `call`: con pedidos, el teléfono se queda al lado.
 function orderButton(ordering, { source, phoneText, text = 'Pedir online', mode, call = true }) {
   const phone = (cls, label) =>
     `<a href="tel:958442847" class="btn ${cls}" data-source="${source}">${label}</a>`;
   if (!ordering || !ordering.enabled) return phone('btn-primary', phoneText);
-  const online = `<a href="/pedir/${mode ? `?modo=${mode}` : ''}" class="btn btn-primary" data-source="${source}">${text}</a>`;
+  const online = `<a href="/carta/${mode ? `?modo=${mode}` : ''}" class="btn btn-primary" data-source="${source}">${text}</a>`;
   return call ? `${online}\n          ${phone('btn-outline', 'Llamar · 958 44 28 47')}` : online;
 }
 
-// Los mismos platos que deja añadir public/js/cart.js (isOrderable), más las
-// ofertas, que se abren en /pedir/ para elegir sus pizzas.
-function orderLink(item, ordering) {
-  if (!ordering || !ordering.enabled || item.addOn) return '';
-  const { mode } = item.pricing || {};
-  if (mode !== 'tier' && mode !== 'sizes' && item.price == null) return '';
-  return `<a href="${orderHref(item.id)}" class="btn btn-primary carta-item-order" data-source="carta-plato" aria-label="Pedir ${esc(item.name)}">Pedir</a>`;
-}
-
-export function renderCarta({ domain, menu, ordering, site }) {
+export function renderCarta({ domain, menu, ordering, site, offers }) {
   const tiers = (ordering && ordering.tiers) || {};
+  const orderingOn = !!(ordering && ordering.enabled);
   const items = cartaItems(menu, ordering);
   const complete = photoSections(items);
   const rowPhoto = (item) => (complete.has(item.category || '') ? menuPhoto(item, site) : null);
@@ -648,15 +644,7 @@ export function renderCarta({ domain, menu, ordering, site }) {
           }
           <ul class="carta-list">
 ${group.items
-  .map((item) =>
-    renderItem(
-      item,
-      tiers,
-      rowPhoto(item),
-      !!tierLine(group.items, tiers),
-      orderLink(item, ordering)
-    )
-  )
+  .map((item) => renderItem(item, tiers, rowPhoto(item), !!tierLine(group.items, tiers)))
   .join('\n')}
           </ul>
         </section>`
@@ -686,13 +674,21 @@ ${group.items
     breadcrumb(domain, 'La carta', '/carta/'),
   ];
 
-  const body = `    <section class="section">
+  // Con pedidos por la web, la misma carta con el pedido al lado.
+  const body = orderingOn
+    ? orderMenuBody({
+        groups: groups.filter((g) => g.category !== PROMO_CATEGORY),
+        ordering,
+        offers,
+        site,
+      })
+    : `    <section class="section">
       <div class="container">
         <header class="carta-header">
           <span class="eyebrow">Nuestras pizzas</span>
           <h1 class="section-title">La carta de Voy Volando en Santa Fe</h1>
           <p class="section-intro">Clásicas y gourmet, con ingredientes frescos. Pídelas a domicilio en Santa Fe y alrededores o pasa a recogerlas por ${esc((site && site.address) || 'C. Cristóbal Colón, 7')}. Carta y precios solo del Voy Volando de Santa Fe (Granada).</p>
-          <p class="carta-quick">${ordering && ordering.enabled ? '<a href="/pedir/" data-source="carta-cabecera">Pedir online</a>' : ''}<a href="tel:958442847" class="carta-quick-call" data-source="carta-cabecera">${ordering && ordering.enabled ? 'Llamar' : 'Pedir'} · 958 44 28 47</a><a href="/a-domicilio/#zonas">Zonas y condiciones de reparto</a></p>
+          <p class="carta-quick"><a href="tel:958442847" class="carta-quick-call" data-source="carta-cabecera">Pedir · 958 44 28 47</a><a href="/a-domicilio/#zonas">Zonas y condiciones de reparto</a></p>
         </header>
 
 ${cartaNav(groups)}${allergenBox(items)}${sections}
@@ -726,6 +722,11 @@ ${dishCarousel(carouselItems(items, site), tiers)}
       'Carta y precios de la Pizzería Voy Volando de Santa Fe (Granada): pizzas, gratinados, tacos franceses, camperos y pastas. Pide al 958 44 28 47.',
     jsonLd,
     body,
+    ...(orderingOn && {
+      bodyClass: 'od-page',
+      styles: ['pedir.css'],
+      scripts: ['order-offers.js', 'cart.js', 'checkout.js', 'pedir.js'],
+    }),
   });
 }
 
@@ -743,17 +744,10 @@ function photoTag(photo) {
 
 // sharedPrice: el grupo ya enseña sus tamaños y precios bajo el título, así que
 // la fila no los repite.
-function renderItem(item, tiers, photo, sharedPrice, order) {
+function renderItem(item, tiers, photo, sharedPrice) {
   const text = renderItemText(item, sharedPrice ? '' : priceText(item, tiers));
   const attrs = `class="carta-item" data-alerg="${esc(allergenData(item))}"`;
-  if (!photo && !order) return `            <li ${attrs}>${text}\n            </li>`;
-  if (order) {
-    return `            <li ${attrs}>
-              <div class="carta-item-text">${text}
-              </div>
-              <div class="carta-item-side">${photo ? photoTag(photo) : ''}${order}</div>
-            </li>`;
-  }
+  if (!photo) return `            <li ${attrs}>${text}\n            </li>`;
   return `            <li ${attrs}>
               <div class="carta-item-text">${text}
               </div>
@@ -787,7 +781,7 @@ function renderItemText(item, price) {
 }
 
 // Identificador estable para el aria-labelledby de cada categoría.
-function slug(value) {
+export function slug(value) {
   return String(value)
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')

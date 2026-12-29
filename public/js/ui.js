@@ -341,7 +341,7 @@
     }
     return null;
   }
-  // Also for /pedir/, whose hours come from the server.
+  // Also for the ordering menu, whose hours come from the server.
   window.VV = window.VV || {};
   window.VV.openStatus = openStatusText;
   var statusEl = document.querySelector('[data-open-status]');
@@ -370,7 +370,7 @@
       });
       callBar.classList.toggle('is-away', seen.length > 0);
     });
-    var callButtons = document.querySelectorAll(callBar.querySelector('[href="/pedir/"]')
+    var callButtons = document.querySelectorAll(callBar.querySelector('.btn-primary[href="/carta/"]')
       ? '.hero-order' : 'main .btn[href^="tel:"], .footer-call');
     if (callIo) callButtons.forEach(function (el) { callIo.observe(el); });
     if (!callIo || !callButtons.length) callBar.classList.remove('is-away');

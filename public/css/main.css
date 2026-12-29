@@ -1280,12 +1280,6 @@ main > section:not(.hero):not(#story) {
   border-radius: var(--radius); background: var(--paper-2);
 }
 @media (min-width: 420px) { .carta-item-photo { width: 104px; } }
-/* Con pedidos por la web: la foto, si hay, y debajo «Pedir». */
-.carta-item:has(> .carta-item-side) {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.9rem; align-items: center;
-}
-.carta-item-side { display: grid; justify-items: center; gap: 0.5rem; }
-.carta-item-order { min-height: 44px; padding: 0.5rem 1.1rem; letter-spacing: 0.08em; box-shadow: none; }
 /* Alfa Slab como en la portada, a peso 400: es el único que tiene, y forzarle
    600 a este tamaño la emborronaba. */
 .carta-item-name {
@@ -1791,9 +1785,10 @@ details.carta-item-alerg { margin: 0; }
   .brand-logo { width: 44px; height: 44px; }
   .header-actions { gap: 0.35rem; }
   .nav-cta, .nav-tel { display: none; }
-  /* Pedir, a lo ancho; llamar y la carta, debajo a medias. */
+  /* Pedir y llamar, a medias. */
   .hero-actions:has(.hero-order) { display: grid; grid-template-columns: 1fr 1fr; }
-  .hero-order { grid-column: 1 / -1; }
   .hero-actions:has(.hero-order) .btn { letter-spacing: 0.08em; }
   .hero-phone { display: none; }
 }
+/* En los móviles más estrechos, el logo deja sitio al menú. */
+@media (max-width: 350px) { .site-header .brand-logo { display: none; } }

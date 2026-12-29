@@ -37,26 +37,30 @@ const setOrdering = (enabled) => {
   fs.writeFileSync(file, JSON.stringify({ ...cfg, enabled }));
 };
 
-test('with ordering on every page leads to /pedir/', async () => {
+test('with ordering on the menu is where people order', async () => {
   setOrdering(true);
   for (const url of ['/', '/carta/', '/contacto/', '/a-domicilio/', '/privacidad/']) {
     const { status, html } = await page(url);
     assert.equal(status, 200, url);
-    assert.ok(html.includes('href="/pedir/"'), url);
+    assert.ok(html.includes('Pedir online'), url);
+    assert.ok(!html.includes('/pedir/'), url);
     assert.ok(!/pedidos:(si|no)|Llamar y pedir/.test(html), url);
   }
-  const { html } = await page('/pedir/');
+  const { html } = await page('/carta/');
   assert.ok(html.includes('/js/pedir.js'));
-  assert.ok(!html.includes('noindex'));
+  // Read by Google and seen before any script runs.
+  assert.ok(/<h3><button[^>]*>Margarita</.test(html));
+  assert.ok(html.includes('"@type": "Menu"'));
+  const old = await fetch(`${base}/pedir/?plato=pz-margarita`, { redirect: 'manual' });
+  assert.equal(old.headers.get('location'), '/carta/?plato=pz-margarita');
 });
 
 test('switched off from the panel, the site goes back to the phone', async () => {
   setOrdering(false);
   const home = (await page('/')).html;
-  assert.ok(!home.includes('/pedir/'));
+  assert.ok(!home.includes('Pedir online'));
   assert.ok(home.includes('Llamar y pedir'));
-  const { html } = await page('/pedir/');
-  assert.ok(html.includes('pide por teléfono'));
-  assert.ok(html.includes('noindex'));
+  const { html } = await page('/carta/');
+  assert.ok(html.includes('Pedir · 958 44 28 47'));
   assert.ok(!html.includes('/js/pedir.js'));
 });

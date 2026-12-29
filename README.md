@@ -89,7 +89,7 @@ Toda la tienda online vive tras el flag `ORDERING_ENABLED` (`.env`, leído en `s
 
 - no se montan `/api/orders`, `/api/places` ni el webhook de Stripe (responden 404);
 - `/api/ordering/config` devuelve `enabled:false`, así que la web se dibuja sin botones de "Pedir
-  online" y `/pedir/` manda llamar — la carta sigue mostrando precios;
+  online" y la carta solo enseña platos y precios;
 - el panel oculta la sección **Pedidos** y avisa en **Config. pedidos** de que el servidor manda.
 
 El flag tiene prioridad sobre el interruptor "Pedidos online activados" del panel: ese sigue
@@ -102,9 +102,12 @@ en la puerta; el pago con tarjeta en la web sigue apagado (`ORDERING_ONLINE_PAYM
 
 ### La página de pedir
 
-`/pedir/` lo tiene todo: carta, plato, cesta y datos. `public/js/cart.js` guarda qué lleva el pedido y sus
-precios, `pedir.js` dibuja las pantallas y `checkout.js` recoge los datos y lo envía; el servidor vuelve a
-calcular el precio. `/pedir/?plato=<id>` abre ese plato u oferta (sirve para redes, WhatsApp y códigos QR). Lo
+Es la propia carta. Con los pedidos encendidos `/carta/` lo tiene todo: platos, cesta y datos; apagados, es la carta de
+leer de siempre. Los platos van escritos en el HTML (`scripts/lib/order-menu.mjs`), para Google y para que salgan al
+momento en el móvil. `public/js/cart.js` guarda qué lleva el pedido y sus
+precios, `pedir.js` abre las pantallas y marca lo agotado y `checkout.js` recoge los datos y lo envía; el servidor vuelve a
+calcular el precio. `/carta/?plato=<id>` abre ese plato u oferta (sirve para redes, WhatsApp y códigos QR);
+los enlaces viejos a `/pedir/` llevan ahí. Lo
 que sale en cada caso va entre `<!-- pedidos:si -->` y `<!-- pedidos:no -->` (`src/lib/ordering-blocks.js`).
 
 ### Los pedidos llegan a la caja

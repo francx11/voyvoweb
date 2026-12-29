@@ -21,7 +21,6 @@ const { themeColor } = require('../src/services/theme-store');
 export const HTML_PAGES = [
   'index.html',
   'pedido.html',
-  'pedir/index.html',
   'aviso-legal/index.html',
   'privacidad/index.html',
 ];

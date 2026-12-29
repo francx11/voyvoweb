@@ -369,7 +369,7 @@ test('con ORDERS_API se puede pedir desde la portada y la carta; sin ella, nunca
     const count = (html, text) => html.split(text).length - 1;
     return {
       enabled: config.enabled,
-      buttons: count(carta, '/pedir/?plato='),
+      buttons: count(carta, 'class="od-dish"'),
       favorites: count(home, 'fav-order"'),
       offers: count(home, 'offer-order"'),
     };
@@ -381,6 +381,9 @@ test('con ORDERS_API se puede pedir desde la portada y la carta; sin ella, nunca
       JSON.stringify(on)
     );
     // Ni aunque el .env de quien publica los tenga encendidos.
+    // Los enlaces de antes de juntar la carta y el pedido siguen abriendo su plato.
+    const old = fs.readFileSync(path.join(dir, 'pedir', 'index.html'), 'utf-8');
+    assert.ok(old.includes("location.replace('/carta/' + location.search"));
     const off = build({ ORDERS_API: '', ORDERING_ENABLED: 'true' });
     assert.deepStrictEqual(off, { enabled: false, buttons: 0, favorites: 0, offers: 0 });
   } finally {

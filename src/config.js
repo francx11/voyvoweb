@@ -182,8 +182,6 @@ module.exports = {
       : [
           'pedido.html',
           'js/order-status.js',
-          'pedir',
-          'pedir/index.html',
           'css/pedir.css',
           'js/pedir.js',
           'js/cart.js',

@@ -1,4 +1,4 @@
-/* Voy Volando — /pedir/: the menu, choosing a dish, the offers and the cart.
+/* Voy Volando — /carta/ with online orders: the menu, choosing a dish, the offers and the cart.
    What is in the order and its prices: cart.js. Sending it: checkout.js. */
 (function () {
   'use strict';
@@ -24,7 +24,6 @@
   function plain(s) {
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   }
-  function slug(s) { return plain(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
   function say(text) { $('od-status').textContent = text; }
 
   /* ── Screens ─────────────────────────────────────────────
@@ -107,24 +106,6 @@
     var has = (item.allergens || []).concat(item.traces || []);
     return has.length > 0 && !without.some(function (a) { return has.indexOf(a) !== -1; });
   }
-  function categories() {
-    var order = [];
-    var by = {};
-    cart.items().filter(function (p) { return cart.isOrderable(p) && isSafe(p); }).forEach(function (p) {
-      if (!by[p.category]) { by[p.category] = []; order.push(p.category); }
-      by[p.category].push(p);
-    });
-    return order.map(function (c) { return { name: c, id: 'cat-' + slug(c), items: by[c] }; });
-  }
-  function dishHtml(p) {
-    var gone = cart.isSoldOut(p);
-    return '<li><button type="button" class="od-dish' + (gone ? ' is-out' : '') + '"' + (gone ? ' disabled' : '') + ' data-act="dish" data-id="' + esc(p.id) + '" data-text="' +
-      esc(plain(p.name + ' ' + p.description + ' ' + p.category)) + '"><span class="od-dish-text"><span class="od-name">' + esc(p.name) + '</span>' +
-      (p.description ? '<span class="od-desc">' + esc(p.description) + '</span>' : '') +
-      (gone ? '<span class="od-tag">Agotado</span>' : '<span class="od-price">' + priceFrom(p) + '</span>') + '</span>' +
-      (p.image ? '<img src="' + esc(p.imageThumb || p.image) + '" alt="" width="104" height="104" loading="lazy" decoding="async">' : '') +
-      (gone ? '' : '<span class="od-ic od-plus" aria-hidden="true">' + icon('plus') + '</span>') + '</button></li>';
-  }
   function offerCards() {
     return (cart.config().offers || []).filter(function (o) { return o.tiers && offerDishes(o).length; }).map(function (o) {
       var promo = promos.filter(function (p) { return p.itemId === o.id; })[0] || {};
@@ -140,39 +121,34 @@
   function offerName(o) { return o.label.replace(/ (a|por) \d+([.,]\d+)? €$/, ''); }
   function shortPrice(cents) { return euros(cents / 100).replace(',00', ''); }
 
-  function drawMenu() {
-    var cats = categories();
-    var cards = without.length ? [] : offerCards();
-    $('od-offers').innerHTML = !cards.length ? '' :
-      '<section id="cat-ofertas" class="od-cat"><h2>Ofertas para recoger</h2><ul class="od-offers">' + cards.map(function (c) {
-        return '<li><button type="button" data-act="offer" data-id="' + esc(c.offer.id) + '">' +
-          (c.thumb ? '<img src="' + esc(c.thumb) + '" alt="" width="600" height="450" loading="lazy">' : '') +
-          '<span><b>' + esc(offerName(c.offer)) + '</b><span class="od-offer-price">' + shortPrice(c.offer.cents) + '</span></span></button></li>';
-      }).join('') + '</ul></section>';
-    $('od-menu').innerHTML = cats.map(function (c) {
-      return '<section id="' + c.id + '" class="od-cat"><h2>' + esc(c.name) + '</h2><ul class="od-dishes">' +
-        c.items.map(dishHtml).join('') + '</ul></section>';
-    }).join('') + '<p class="od-none" id="od-none" role="status"' + (cats.length ? ' hidden' : '') + '>' +
-      (cats.length ? '' : 'Ningún plato cumple ese filtro. Llámanos y lo vemos contigo.') + '</p>';
-
-    var links = (cards.length ? [{ id: 'cat-ofertas', name: 'Ofertas' }] : []).concat(cats);
-    $('od-nav').innerHTML = '<button type="button" class="od-ic" data-act="cats" aria-label="Ver todas las categorías">' + icon('menu') +
-      '</button><ul>' + links.map(function (c) {
-        return '<li><a href="#' + c.id + '" data-act="jump">' + esc(c.name.replace(/^Pizzas /, '')) + '</a></li>';
-      }).join('') + '</ul>';
-    drawCats(links);
-    watchCategories();
+  /* The dishes are already in the page (scripts/lib/order-menu.mjs): here they
+     are only marked when they run out, and hidden by the search or the filter. */
+  function markMenu() {
+    all('#od-menu .od-dish').forEach(function (row) {
+      var item = cart.getItem(row.getAttribute('data-id'));
+      var gone = !item || cart.isSoldOut(item);
+      row.classList.toggle('is-out', gone);
+      row.querySelector('button').disabled = gone;
+      row.querySelector('[data-out]').hidden = !gone;
+    });
+    all('.od-offers button').forEach(function (b) {
+      var offer = cart.offerOf(b.getAttribute('data-id'));
+      b.parentNode.hidden = !offer || offerDishes(offer).length < 1;
+    });
+    drawCats();
     filter();
+    if (!spy) watchCategories();
   }
 
-  function drawCats(links) {
+  function drawCats() {
     var known = [];
     cart.items().forEach(function (p) {
       if (cart.isOrderable(p)) (p.allergens || []).concat(p.traces || []).forEach(function (a) { if (known.indexOf(a) === -1) known.push(a); });
     });
-    $('od-cats').innerHTML = titleBar('od-cats-title', 'La carta') + '<div class="od-body"><ul class="od-cat-list">' +
-      links.map(function (c) {
-        return '<li><a href="#' + c.id + '" data-act="jump">' + esc(c.name) + (c.items ? '<span>' + c.items.length + '</span>' : '') + '</a></li>';
+    $('od-cats').innerHTML = titleBar('od-cats-title', 'Categorías y alérgenos') + '<div class="od-body"><ul class="od-cat-list">' +
+      all('#od-menu .od-cat').map(function (c) {
+        var n = all('.od-dish', c).length;
+        return '<li><a href="#' + c.id + '" data-act="jump">' + esc(c.querySelector('h2').textContent) + (n ? '<span>' + n + '</span>' : '') + '</a></li>';
       }).join('') + '</ul>' + (known.length ? '<fieldset class="od-allergens"><legend>Quitar platos con</legend>' + known.map(function (a) {
         return '<label><input type="checkbox" data-allergen value="' + esc(a) + '"' + (without.indexOf(a) !== -1 ? ' checked' : '') + '><span>' + esc(a) + '</span></label>';
       }).join('') + '<p>También quita los que pueden llevar trazas. Si tienes una alergia, llámanos antes de pedir.</p></fieldset>' : '') + '</div>';
@@ -180,7 +156,6 @@
 
   var spy = null;
   function watchCategories() {
-    if (spy) spy.disconnect();
     if (!('IntersectionObserver' in window)) return;
     spy = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
@@ -208,21 +183,38 @@
   function filter() {
     var words = plain($('od-q').value).split(/\s+/).filter(Boolean);
     var found = 0;
-    $('od-offers').hidden = words.length > 0;
+    $('od-menu').classList.toggle('is-searching', words.length > 0);
     all('#od-menu .od-cat').forEach(function (cat) {
-      var left = 0;
-      all('.od-dish', cat).forEach(function (d) {
-        var text = d.getAttribute('data-text');
-        var ok = words.every(function (w) { return text.indexOf(w) !== -1; });
-        d.parentNode.hidden = !ok;
-        if (ok) left++;
+      var deals = cat.hasAttribute('data-offers');
+      var name = plain(cat.querySelector('h2').textContent);
+      var left = deals ? all('li:not([hidden])', cat).length : 0;
+      if (deals && (words.length || without.length)) left = 0;
+      all('.od-dish', cat).forEach(function (row) {
+        var item = cart.getItem(row.getAttribute('data-id'));
+        var text = item ? plain(item.name + ' ' + item.description) + ' ' + name : name;
+        var ok = !!item && isSafe(item) && words.every(function (w) { return text.indexOf(w) !== -1; });
+        row.hidden = !ok;
+        if (ok) { left++; found++; }
       });
       cat.hidden = !left;
-      found += left;
+      all('#od-nav a[href="#' + cat.id + '"]').forEach(function (a) { a.parentNode.hidden = !left; });
     });
-    if (!words.length) { if (found) $('od-none').hidden = true; return; }
-    $('od-none').textContent = found ? '' : 'No hemos encontrado «' + $('od-q').value.trim() + '» en la carta.';
+    $('od-none').textContent = found ? '' : words.length
+      ? 'No hemos encontrado «' + $('od-q').value.trim() + '» en la carta.'
+      : 'Ningún plato cumple ese filtro. Llámanos y lo vemos contigo.';
     $('od-none').hidden = found > 0;
+  }
+  // The list may be far up: what is found has to be seen.
+  function toTop() {
+    if ($('od-layout').getBoundingClientRect().top < 0) $('od-layout').scrollIntoView();
+  }
+  function find(on) {
+    $('od-nav').classList.toggle('is-finding', on);
+    $('od-nav').querySelector('[data-act="find"]').setAttribute('aria-expanded', String(on));
+    if (on) { $('od-q').focus(); return; }
+    $('od-q').value = '';
+    filter();
+    $('od-nav').querySelector('[data-act="find"]').focus();
   }
 
   /* ── Elegir un plato ─────────────────────────────────── */
@@ -594,6 +586,8 @@
   var ACTIONS = {
     back: goBack,
     cats: function () { open('od-cats'); },
+    find: function () { find(true); },
+    unfind: function () { find(false); },
     dish: function (b) { openDish(b.getAttribute('data-id')); },
     offer: function (b) { openOffer(b.getAttribute('data-id')); },
     pick: function (b) { pick(b.getAttribute('data-id')); },
@@ -622,27 +616,17 @@
     if (e.target.hasAttribute('data-allergen')) {
       without = all('[data-allergen]').filter(function (i) { return i.checked; }).map(function (i) { return i.value; });
       var value = e.target.value;
-      drawMenu();
+      filter();
+      toTop();
       all('[data-allergen]').forEach(function (i) { if (i.value === value) i.focus(); });
     }
   });
   $('od-bar').addEventListener('click', function () { open('od-cart'); });
-  $('od-q').addEventListener('input', filter);
-  $('od-find-btn').addEventListener('click', function () {
-    var show = $('od-find').hidden;
-    $('od-find').hidden = !show;
-    $('od-find-btn').setAttribute('aria-expanded', String(show));
-    if (show) $('od-q').focus();
-    else { $('od-q').value = ''; filter(); }
-  });
-
+  $('od-q').addEventListener('input', function () { filter(); toTop(); });
   /* ── Inicio ──────────────────────────────────────────── */
   function drawOpen() {
     var cfg = cart.config();
     var status = VV.openStatus(cfg, new Date());
-    var text = cfg.open ? (status && status.open ? status.text : 'Abierto ahora') : (status && !status.open ? status.text : 'Cerrado ahora');
-    $('od-open').textContent = text;
-    $('od-open').classList.toggle('is-open', !!cfg.open);
     var pause = cfg.open && cfg.pause;
     $('od-closed').hidden = cfg.open && !cfg.tillMissing && !pause;
     $('od-closed').textContent = !cfg.open ? 'Ahora estamos cerrados. ' + (status && !status.open ? status.text + '. ' : '') + 'Mientras, puedes mirar la carta.'
@@ -666,14 +650,14 @@
       live = liveOf(cfg);
       cart.update(cfg);
       drawOpen();
-      drawMenu();
+      markMenu();
     }).catch(function () { /* offline: what is on screen stays */ });
   };
   function keepLive() { if (!document.hidden && Date.now() - liveAt >= LIVE_MS) VV.reload(); }
 
   Promise.all([getJson('ordering/config'), getJson('menu'), getJson('site'), getJson('offers').catch(function () { return {}; })]).then(function (r) {
     VV.phone = r[2].phone || document.querySelector('.js-phone').textContent;
-    VV.address = r[2].address || document.querySelector('.js-address').textContent;
+    VV.address = r[2].address || 'C. Cristóbal Colón, 7';
     promos = r[3].items || [];
     if (r[0].testMode) document.body.insertAdjacentHTML('afterbegin', '<p class="test-mode">Web de prueba: los pedidos no son reales</p>');
     live = liveOf(r[0]);
@@ -681,20 +665,21 @@
     setInterval(keepLive, 15000);
     document.addEventListener('visibilitychange', keepLive);
     drawOpen();
-    drawMenu();
-    // From the delivery page: /pedir/?modo=recoger.
+    markMenu();
+    // From the delivery page: /carta/?modo=recoger.
     var query = new URLSearchParams(location.search);
     var mode = { recoger: 'pickup', domicilio: 'delivery' }[query.get('modo')];
     if (mode) cart.setMode(mode);
     var redraw = function () { drawMode(); drawCart(); drawBar(); VV.checkout.refresh(); };
     redraw();
     cart.onChange(redraw);
-    // From the home page: /pedir/?plato=… opens that dish or offer.
+    // From the home page: /carta/?plato=… opens that dish or offer.
     var wanted = query.get('plato');
     history.replaceState(null, '', location.pathname + location.hash);
     if (wanted) { if (cart.offerOf(wanted)) openOffer(wanted); else openDish(wanted); }
   }).catch(function () {
-    $('od-menu').innerHTML = '<p class="od-loading">No se ha podido cargar la carta. Recarga la página o llámanos al ' +
-      esc(document.querySelector('.js-phone').textContent) + '.</p>';
+    $('od-closed').textContent = 'Ahora mismo no podemos recibir pedidos por la web. Recarga la página o llámanos al ' +
+      document.querySelector('.js-phone').textContent + '.';
+    $('od-closed').hidden = false;
   });
 })();

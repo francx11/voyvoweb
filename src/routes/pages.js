@@ -13,7 +13,7 @@ const send = (res, html) =>
   res.type('html').send(applyOrderingBlocks(html, publicOrdering().enabled));
 
 // Written by hand in public/, with both versions inside (lib/ordering-blocks.js).
-router.get(/^\/(?:(pedir|privacidad|aviso-legal)\/)?(?:index\.html)?$/, (req, res, next) => {
+router.get(/^\/(?:(privacidad|aviso-legal)\/)?(?:index\.html)?$/, (req, res, next) => {
   fs.readFile(path.join(PUBLIC_DIR, req.params[0] || '', 'index.html'), 'utf-8', (err, html) => {
     if (err) return next(); // express.static answers the 404
     send(res, html);
@@ -24,6 +24,12 @@ router.get('/pedido.html', (_req, res, next) => {
     if (err) return next();
     send(res, html);
   });
+});
+
+// Links shared before the menu and the order were one page.
+router.get(/^\/pedir\/?$/, (req, res) => {
+  const at = req.originalUrl.indexOf('?');
+  res.redirect(302, '/carta/' + (at === -1 ? '' : req.originalUrl.slice(at)));
 });
 
 // Written from the data. The static build freezes these same pages.
@@ -42,6 +48,7 @@ router.get(/^\/(carta|contacto|a-domicilio)(\/?)$/, async (req, res, next) => {
       menu: readJSON('menu.json', []),
       ordering: publicOrdering(),
       site: readJSON('config.json', {}).site || {},
+      offers: readJSON('offers.json', {}),
       business: BUSINESS,
     });
     send(res, html);

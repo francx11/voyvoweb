@@ -80,7 +80,7 @@ ${links}
       <div class="header-actions">
         <!-- pedidos:si -->
         <a href="${TEL}" class="nav-tel js-tel-link" data-source="header" aria-label="Llamar: ${PHONE}">${ICON_PHONE}<span class="js-phone">${PHONE}</span></a>
-        <a href="/pedir/" class="nav-cta nav-cta--order" data-source="header">Pedir online</a>
+        <a href="/carta/" class="nav-cta nav-cta--order" data-source="header">Pedir online</a>
         <!-- /pedidos:si -->
         <!-- pedidos:no -->
         <a href="${TEL}" class="nav-cta js-order js-tel-link" data-source="header" aria-label="Pedir por teléfono: ${PHONE}">${ICON_PHONE}<span class="nav-cta-label">Pedir</span><span class="nav-cta-phone js-phone">${PHONE}</span></a>
@@ -116,7 +116,7 @@ function callBar(path) {
   <nav class="call-bar is-away" aria-label="Pedir">
     <!-- pedidos:si -->
     <a href="${TEL}" class="btn btn-outline js-tel-link" data-source="barra-movil">${ICON_PHONE}Llamar</a>
-    <a href="/pedir/" class="btn btn-primary" data-source="barra-movil">Pedir online</a>
+    <a href="/carta/" class="btn btn-primary" data-source="barra-movil">Pedir online</a>
     <!-- /pedidos:si -->
     <!-- pedidos:no -->
     <a href="${href}" class="btn btn-outline">${label}</a>

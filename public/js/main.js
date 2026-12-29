@@ -90,7 +90,7 @@
 
   /* ── Escaparate: seis platos con foto ─────────────────
      La portada no repite la carta: enseña unos pocos platos y manda a /carta/
-     o, con los pedidos online, a /pedir/ con ese plato abierto. Misma regla y
+     o, con los pedidos online, a /carta/ con ese plato abierto. Misma regla y
      mismo marcado que favorites()/favHtml() de scripts/lib/pages.mjs (allí sin
      los botones de pedir: el build estático no admite pedidos); si tocas uno,
      toca el otro. */
@@ -128,7 +128,7 @@
         NO_PHOTO_CATEGORIES.indexOf(p.category || '') === -1;
     }).sort(function (a, b) { return rank(a) - rank(b); }).slice(0, FAV_COUNT);
   }
-  function orderHref(id) { return '/pedir/?plato=' + encodeURIComponent(id); }
+  function orderHref(id) { return '/carta/?plato=' + encodeURIComponent(id); }
   function favHtml(p) {
     var price = priceFrom(p);
     var set = p.imageThumb
@@ -341,7 +341,7 @@
   }
 
   /* Lo que se elige en el hero («A domicilio» o «Para recoger») llega puesto a
-     /pedir/ (cart.js lee vv_mode). Solo si alguien lo cambia. */
+     /carta/ (cart.js lee vv_mode). Solo si alguien lo cambia. */
   function rememberMode() {
     if (!canOrder()) return;
     ['delivery', 'pickup'].forEach(function (mode) {

@@ -8,7 +8,7 @@
  *
  * What is left out: the admin panel. And online ordering, unless ORDERS_API says
  * where the server that takes the orders is (cloudflare/): a static host cannot
- * take one. With it, /pedir/ and /pedido.html are published too and only those two
+ * take one. With it, /carta/ takes orders and /pedido.html is published too and only those two
  * pages talk to that server.
  *
  * Usage: pnpm build:static   →   dist/
@@ -114,7 +114,7 @@ async function htmlFiles(dir) {
   return out;
 }
 
-// Without orders no page may say it takes them or link to /pedir/. After every
+// Without orders no page may say it takes them. After every
 // page is written, because the header and the call bar carry both versions.
 async function dropOrderingTexts() {
   for (const file of await htmlFiles(DIST_DIR)) {
@@ -126,7 +126,7 @@ async function dropOrderingTexts() {
 
 // The two pages that need the orders server get its address, and it gets the menu
 // from here: what is seen and what is charged come out of the same build.
-const ORDER_PAGES = ['pedir/index.html', 'pedido.html'];
+const ORDER_PAGES = ['carta/index.html', 'pedido.html'];
 async function connectOrders() {
   const { origin } = new URL(ORDERS_API);
   for (const page of ORDER_PAGES) {
@@ -139,6 +139,12 @@ async function connectOrders() {
     );
   }
   CSP['connect-src'].push(origin);
+  await fs.mkdir(path.join(DIST_DIR, 'pedir'), { recursive: true });
+  // Links shared before the menu and the order were one page.
+  await fs.writeFile(
+    path.join(DIST_DIR, 'pedir', 'index.html'),
+    `<!DOCTYPE html>\n<html lang="es">\n<head>\n  <meta charset="UTF-8">\n  <title>Pizzería Voy Volando</title>\n  <link rel="canonical" href="https://${SITE_DOMAIN}/carta/">\n  <script>location.replace('/carta/' + location.search + location.hash);</script>\n</head>\n<body>\n  <p><a href="/carta/">Ver la carta y pedir</a></p>\n</body>\n</html>\n`
+  );
   const { phone } = readJSON('config.json', {}).site || {};
   await fs.writeFile(
     path.join(DIST_DIR, 'pedir', 'datos.json'),
@@ -332,14 +338,15 @@ async function applySiteLayout() {
 }
 
 async function writeContentPages() {
-  const [menu, ordering, site] = await Promise.all([
+  const [menu, ordering, site, offers] = await Promise.all([
     readSnapshot('menu'),
     readSnapshot('ordering/config'),
     readSnapshot('site'),
+    readSnapshot('offers'),
   ]);
 
   const pages = {
-    carta: renderCarta({ domain: SITE_DOMAIN, menu, ordering, site }),
+    carta: renderCarta({ domain: SITE_DOMAIN, menu, ordering, site, offers }),
     contacto: renderContacto({ domain: SITE_DOMAIN, site, ordering, business: BUSINESS }),
     'a-domicilio': renderADomicilio({ domain: SITE_DOMAIN, site, ordering, business: BUSINESS }),
   };
@@ -350,7 +357,7 @@ async function writeContentPages() {
   // Cuenta lo que acaba en la página, no lo que hay en menu.json: la carta
   // deja fuera las promos duplicadas de #offers cuando los pedidos están
   // apagados.
-  const items = (pages.carta.match(/class="carta-item"/g) || []).length;
+  const items = (pages.carta.match(/class="(?:carta-item|od-dish)"/g) || []).length;
   return { pages: Object.keys(pages).length, items };
 }
 
@@ -380,7 +387,6 @@ async function writeHostingFiles() {
     { loc: '/', changefreq: 'weekly', priority: '1.0' },
     { loc: '/carta/', changefreq: 'weekly', priority: '0.9', images: cartaImages },
     { loc: '/a-domicilio/', changefreq: 'monthly', priority: '0.8' },
-    ...(ORDERS_API ? [{ loc: '/pedir/', changefreq: 'weekly', priority: '0.9' }] : []),
     { loc: '/contacto/', changefreq: 'monthly', priority: '0.7' },
     { loc: '/aviso-legal/', changefreq: 'yearly', priority: '0.3' },
     { loc: '/privacidad/', changefreq: 'yearly', priority: '0.3' },
@@ -507,7 +513,7 @@ async function main() {
   await dropOrderingTexts();
   if (ORDERS_API) {
     await connectOrders();
-    log(`/pedir/ conectada con ${ORDERS_API}`);
+    log(`/carta/ recibe pedidos en ${ORDERS_API}`);
   }
   // La última: así cubre también carta/, contacto/ y 404.html, que se acaban
   // de escribir.
